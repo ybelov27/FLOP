@@ -40,7 +40,12 @@ try{
     await press('#go')
     assert.equal(await mode(),'play')
     await page.keyboard.press('Escape')
-    await press('#controls');await press('#ok');await press('#resume')
+    await press('#controls');await press('#ok')
+    await press('#pauseOptions')
+    assert.equal(await page.getAttribute('body','data-panel'),'settings')
+    await press('#ok')
+    assert.equal(await page.getAttribute('body','data-panel'),'pause')
+    await press('#resume')
     const shots=plan(chapter)
     for(const [i,shot] of shots.entries()){
       await step(shot.wait)

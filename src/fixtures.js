@@ -197,7 +197,7 @@ export function deck(group,g){
   return (g,t,shot)=>{
     for(const pool of pools)pool.userData.time.value=t
     for(const f of animate)f(g,t,shot)
-    pieces.forEach((obj,i)=>obj.visible=g.pads[i].s>g.s-15&&g.pads[i].s<g.s+69)
+    pieces.forEach((obj,i)=>obj.visible=shot>1&&g.chapter===2?i===pieces.length-1:g.pads[i].s>g.s-15&&g.pads[i].s<g.s+69)
   }
 }
 

@@ -966,8 +966,8 @@ function sand(b, w, d) {
         const edge = Math.min(.4, -height * .33)
         const drift = (.5 + .5 * sin(3 * a + .68 * cos(5 * a) + phase)) ** 2
         const tail = stone ? 0 : drift * Math.min(.93, -height)
-        const [x, z] = bank(a, radius + .26 * tail + edge * .17 * sin(4 * a + height))
-        const y = height - 1.27 * tail + edge * (.32 * cos(3 * a - height) + .22 * sin(5 * a)) +
+        const [x, z] = bank(a, radius + .11 * tail + edge * .17 * sin(4 * a + height))
+        const y = height - .47 * tail + edge * (.32 * cos(3 * a - height) + .22 * sin(5 * a)) +
           .012 * cos(x * 4.2 - z) * sin(z * 5.1 + x)
         const idx = row * (n + 1) + j
         p.push(x, y, z)
@@ -988,10 +988,11 @@ function sand(b, w, d) {
   }
 
   terrain([[-5.54, 1.1, 0x424343], [-3.73, 1.08, 0x5c6664],
-    [-2.91, 1.057, 0x716960], [-1.54, .926, 0x696460],
-    [-.815, .924, 0xb8a295], [-.38, .883, 0x847466]], true)
-  terrain([[-.928, .948, 0x9b7f62], [-.439, .984, 0xcfa87d],
-    [-.143, .981, 0xe5cca3], [-.041, .929, 0xffeac7], [-.007, .84, 0xfff4e3],
+    [-2.91, 1.053, 0x716960], [-1.54, 1.013, 0x696460],
+    [-.84, 1.032, 0xb8a295], [-.362, 1.013, 0x998871],
+    [-.227, .976, 0xcebc9b], [-.132, .894, 0xc9b797]], true)
+  terrain([[-.419, .843, 0x9b7f62], [-.266, .938, 0xcfa87d],
+    [-.123, .962, 0xe5cca3], [-.041, .902, 0xffeac7], [-.007, .818, 0xfff4e3],
     [0, .69, white], [0, .49, 0xfff9ee], [0, .276, white]], false)
 
   function rock(type, pos, scale, rotation, tint) {
@@ -1038,6 +1039,10 @@ function sand(b, w, d) {
   }
   if (final) {
     rock('Granite', [.181, -2.526, 3.132], [1.946, 1.678, 1.294], [.13, .49, -.16], 0xb2a999)
+    rock('Granite', [2.786, -.958, 1.948], [.958, 1.162, 1.067], [.08, .92, -.137], 0xc7b89d)
+    rock('Shale', [3.129, -2.073, 2.068], [.968, 1.461, 1.118], [.13, -.584, .012], 0xafa897)
+    rock('Granite', [3.18, -3.492, 1.428], [.633, .513, .665], [.195, .31, .13], 0xdac9b3)
+    rock('Pebble', [2.912, -.238, 1.27], [.38, .319, .43], [.06, .8, .19], 0xb1a998)
     rock('Shale', [1.397, -3.342, 3.76], [1.54, .86, 1.008], [-.06, -.75, .315], 0xbbb8a8)
     rock('Shale', [-2.322, -1.744, 1.694], [1.412, 2.06, 1.492], [-.037, -.51, .083], 0x9f9a91)
     beachGrass(b, -.016, -.054, 2.137, .67)

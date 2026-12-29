@@ -1,6 +1,6 @@
 import {onAssetProgress} from './assets.js'
 import './style.css'
-import { game, restore, tick, hold, release, step, power, predict, clamp } from './sim.js'
+import { game, restore, tick, hold, release, step, power, predict, clamp, leadAngle, guidance } from './sim.js'
 import { chapters } from './story.js'
 import { createStage } from './stage.js'
 import { soundtrack } from './audio.js'
@@ -27,12 +27,13 @@ const show=(id,yes=true)=>$(id).hidden=!yes
 const format=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')+'.'+Math.floor(t*10%10)
 const touch=matchMedia('(pointer:coarse)').matches
 const key='flop-v1'
-let data={unlocked:0,records:[],sound:true,music:.78,effects:.85,quality:touch?'balanced':'high',skin:0,reduced:matchMedia('(prefers-reduced-motion:reduce)').matches}
+let data={unlocked:0,records:[],sound:true,music:.78,effects:.85,quality:touch?'balanced':'high',assist:touch,skin:0,reduced:matchMedia('(prefers-reduced-motion:reduce)').matches}
 try{Object.assign(data,JSON.parse(localStorage.getItem(key)||'{}'))}catch{}
 function save(){try{localStorage.setItem(key,JSON.stringify(data))}catch{}}
 const audio=soundtrack(data)
 let stage,g=game(),mode='loading',panel='',before='',clock=0,elapsed=0,accum=0,pointer=null,toast=0,banner=0
 let last=0,ready=false,previousShotTime=0,frames=0,measureStart=0
+let redraw=false, aimOffset=0, safeBefore=false
 const keys=new Set()
 const sum=()=>data.records.reduce((n,r)=>n+(r?.gold||0),0)
 function toggleAudio(){
@@ -51,7 +52,16 @@ function buttons(){
   bind('reset',retry);bind('audio',toggleAudio);bind('pause',pause)
   bind('help',help);bind('tips',help);bind('skip',end)
 }
-function cancel(){keys.clear();pointer=null;g.holding=false;g.charge=0}
+function cancel(){
+  keys.clear();pointer=null
+  if(g.holding&&data.assist)g.aim=0
+  g.holding=false;g.charge=0;safeBefore=false
+}
+function charge(){
+  aimOffset=g.aim
+  hold(g)
+  if(data.assist&&g.holding)g.aim=clamp(leadAngle(g)+aimOffset,-1.48,1.48)
+}
 function state(next){
   cancel();mode=next;elapsed=0;accum=0;panel=before=''
   document.body.dataset.skin=data.skin;document.body.dataset.mode=next;document.body.dataset.panel=''
@@ -97,13 +107,13 @@ function retry(){
   close();cancel();restore(g);g.falls++;audio.sound('splash',.35)
 }
 function pause(){
-  modal('pause','<small>Game menu</small><h2>Paused</h2><div class="stack">'+button('resume','Resume','primary')+button('restart','Restart chapter')+button('controls','How to play')+button('options','Settings')+button('quit','Main menu')+'</div>')
-  bind('resume',close);bind('restart',()=>{setup(g.chapter);play()});bind('controls',help);bind('options',settings);bind('quit',home)
+  modal('pause','<small>Game menu</small><h2>Paused</h2><div class="stack">'+button('resume','Resume','primary')+button('restart','Restart chapter')+button('controls','How to play')+button('pauseOptions','Settings')+button('quit','Main menu')+'</div>')
+  bind('resume',close);bind('restart',()=>{setup(g.chapter);play()});bind('controls',help);bind('pauseOptions',settings);bind('quit',home)
 }
 function help(){
   modal('help','<small>Controls</small><h2>How to play</h2><p>Follow the platforms to the sea. Aim for the green landing ring.</p>'+rows([
     [touch?'Touch & hold':'Hold Space or click','Build jump power. It cycles up and down.'],
-    [touch?'Slide sideways':'A / D or drag','Turn left or right while charging.'],
+    [touch?'Slide sideways':'A / D or drag',data.assist?'Aim assist tracks the next platform. Adjust to dodge hazards.':'Turn while charging. Aim assist is available in Settings.'],
     ['Release','Flop! Green means a platform is in reach.'],
     [touch?'Tap midair':'Space midair','Flick your tail once to save a short jump.'],
     [touch?'Sink':'WASD / arrows',''+(touch?'Save your progress by landing in a sink.':'Steer in flight. Land in a sink to save.')],
@@ -122,12 +132,14 @@ function settings(){
   modal('settings','<small>Preferences</small><h2>Settings</h2><div class="stack">'+
     choice('quality','Rendering',{native:'Native',high:'Cinematic',balanced:'Balanced',eco:'Performance'}[data.quality])+
     '<div id="renderInfo"></div>'+choice('stats','FPS counter',data.stats?'On':'Off')+
+    choice('assist','Aim assist',data.assist?'On':'Off')+
     choice('motion','Camera shake',data.reduced?'Off':'On')+
     choice('soundToggle','Master sound',data.sound?'On':'Off')+slider('music','Music')+slider('effects','Sound effects')+
     button('ok','Back','primary')+'</div>')
   updateRenderInfo()
   bind('stats',()=>{data.stats=!data.stats;save();settings()})
-  bind('quality',()=>{data.quality={high:'balanced',balanced:'eco',eco:'native',native:'high'}[data.quality];stage.resize(data.quality);save();settings()})
+  bind('quality',()=>{data.quality={high:'balanced',balanced:'eco',eco:'native',native:'high'}[data.quality];stage.resize(data.quality);redraw=true;save();settings()})
+  bind('assist',()=>{data.assist=!data.assist;g.aim=0;save();settings()})
   bind('motion',()=>{data.reduced=!data.reduced;save();settings()});bind('soundToggle',toggleAudio);bind('ok',close)
   for(const id of ['music','effects'])$(id).oninput=e=>{data[id]=Number(e.target.value)/100;audio.mix();save()}
 }
@@ -218,13 +230,16 @@ function hud(){
   if(g.holding){
     const q=power(g),pred=predict(g)
     const hit=pred.safe
+    if(hit&&!safeBefore)audio.chirp(610,880,.072,.024)
+    safeBefore=hit
     $('meter').firstElementChild.style.width=q*100+'%'
     $('meter').firstElementChild.style.background=hit?'#98e1bb':'#e6ba81'
-    set('range',pred.threat?'Danger':hit?'Release':Math.round(q*100)+'%')
-  }
+    $('range').dataset.guide=hit?'good':pred.threat?'danger':''
+    set('range',guidance(g,pred))
+  }else safeBefore=false
 }
 function input(){
-  window.addEventListener('resize',()=>{stage.resize(data.quality);updateRenderInfo()})
+  window.addEventListener('resize',()=>{stage.resize(data.quality);redraw=true;updateRenderInfo()})
   window.addEventListener('blur',()=>{if(mode==='play'&&!panel)pause();cancel()})
   document.addEventListener('visibilitychange',()=>audio.background(document.hidden))
   window.addEventListener('keydown',e=>{
@@ -233,7 +248,8 @@ function input(){
       e.preventDefault()
       const list=Array.from(document.querySelectorAll((panel?'#panel':'#mainmenu')+' button:not(:disabled):not(.close)'))
       if(list.length){
-        const idx=list.indexOf(document.activeElement)
+        const current=list.indexOf(document.activeElement)
+        const idx=current<0&&(mode==='home'&&!panel||e.code==='ArrowUp')?0:current
         list[(idx+(e.code==='ArrowUp'?-1:1)+list.length)%list.length].focus()
         audio.sound('paper',.08,1.52)
       }
@@ -253,7 +269,7 @@ function input(){
       else if(mode==='end')$('next').click()
       else if(mode==='movie')end()
       else if(!panel&&mode==='home')$('start').click()
-      else if(!panel&&mode==='play'&&e.code==='Space')hold(g)
+      else if(!panel&&mode==='play'&&e.code==='Space')charge()
       return
     }
     if(mode!=='play'||panel)return
@@ -268,11 +284,13 @@ function input(){
   canvas.onpointerdown=e=>{
     if(e.button!==0||mode!=='play'||panel||pointer)return
     audio.start()
-    pointer={id:e.pointerId,x:e.clientX,aim:g.aim};canvas.setPointerCapture(e.pointerId);hold(g)
+    pointer={id:e.pointerId,x:e.clientX,aim:g.aim}
+    canvas.setPointerCapture(e.pointerId);charge()
   }
   canvas.onpointermove=e=>{
     if(pointer?.id!==e.pointerId||!g.holding)return
-    g.aim=clamp(pointer.aim+(e.clientX-pointer.x)/Math.min(330,innerWidth*.33),-1.48,1.48)
+    aimOffset=clamp(pointer.aim+(e.clientX-pointer.x)/Math.min(330,innerWidth*.33),-1.48,1.48)
+    g.aim=clamp((data.assist?leadAngle(g):0)+aimOffset,-1.48,1.48)
   }
   canvas.onpointerup=e=>{if(pointer?.id===e.pointerId){pointer=null;release(g)}}
   canvas.onpointercancel=()=>cancel()
@@ -296,7 +314,14 @@ function frame(now){
       const x=pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft')
       const y=pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown')
       const time=g.t
-      while(accum>=step){tick(g,x,y);accum-=step}
+      while(accum>=step){
+        tick(g,x,y)
+        if(data.assist&&g.holding){
+          aimOffset=clamp(aimOffset+x*1.6*step,-1.48,1.48)
+          g.aim=clamp(leadAngle(g)+aimOffset,-1.48,1.48)
+        }
+        accum-=step
+      }
       for(const p of g.pads){
         const distance=p.s-g.s
         if(distance>16||distance<1||p.i<=g.furthest)continue
@@ -308,7 +333,10 @@ function frame(now){
       effects();hud()
     }else if(mode==='movie')movie()
   }
-  if((mode!=='home'||data.skin===1)&&(!panel||mode==='home'||mode==='intro'||mode==='end'))stage.update(g,clock,dt,mode,elapsed,data.skin,data.reduced)
+  if((mode!=='home'||data.skin===1)&&(redraw||!panel||mode==='home'||mode==='intro'||mode==='end')){
+    stage.update(g,clock,panel&&mode==='play'?0:dt,mode,elapsed,data.skin,data.reduced)
+  }
+  redraw=false
   if(!ready){show('splash',false);ready=true}
   requestAnimationFrame(frame)
 }

@@ -22,7 +22,7 @@ export const chapters = [
       ['pan',1.2,88,.4,5,5],
       ['board',0,99,.4,7,6,'end']
     ],
-    remarks:{1:'THAT WAS TABLE SIX.',3:'HOT PAN! Extra launch power.',4:'Sink saved. Chef furious.',5:'Watch the cutlery!',9:'Five stars for speed.'}
+    remarks:{1:'THAT WAS TABLE SIX.',3:'HOT PAN! Extra launch power.',4:'Dodge the cleaver. Aim for the board’s edge.',5:'Not on the chopping block.',9:'Five stars for speed.'}
   },
   {
     title: 'Market mayhem', location:'Porto Limone',time:'12:09 PM',
@@ -47,7 +47,7 @@ export const chapters = [
       ['awning',-3,95,.8,5.5,5],
       ['dock',0,106,.5,7,6,'end']
     ],
-    remarks:{1:'This fruit is imported.',3:'Awning approved for takeoff.',5:'Fresh water. Finally.',6:'Melon on the loose!',10:'Next stop, the ferry.'}
+    remarks:{1:'Fruit floats. Fish pay full fare.',3:'Awning approved for takeoff.',5:'Time your jump between rolling melons.',6:'Melon on the loose!',10:'Next stop, the ferry.'}
   },
   {
     title:'Pier pressure',location:'Sunset Bay',time:'6:46 PM',

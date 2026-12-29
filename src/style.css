@@ -100,6 +100,8 @@ body[data-mode=intro] #panel{width:min(39vw,520px)}
 #message{top:11%;font-size:clamp(13px,1.7vmin,18px);font-weight:620}
 #meter{bottom:14%;left:50%;transform:translateX(-50%);width:min(230px,46%);height:4px;background:#05191bc4;box-shadow:0 1px 10px #0005}
 #range{top:auto;bottom:calc(14% + 11px);font-size:clamp(11px,1.48vmin,15px);color:#fff;letter-spacing:.11em;text-transform:uppercase}
+#range[data-guide=good]{color:#b2ffcc}
+#range[data-guide=danger]{color:#ffad87}
 #movie{background:linear-gradient(#040709 6%,transparent 6%,transparent 94%,#040709 94%)}
 #caption{bottom:9%;font-size:clamp(16px,2.4vmin,25px);font-weight:530}
 #caption b{color:var(--accent)}

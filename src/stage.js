@@ -81,7 +81,8 @@ export async function createStage(canvas,quality){
     const spring=1-Math.exp(-dt*8)
     const motion=reduced?0:1
     shake*=Math.exp(-dt*11);impact=Math.max(0,impact-dt);tail=Math.max(0,tail-dt)
-    moveWorld(t,dt,g.s);moveDeck(g,t,movie?Math.min(modeTime,4.45):0)
+    const shot=movie?Math.min(modeTime,4.45):0
+    moveWorld(t,dt,g.s,shot);moveDeck(g,t,shot)
     const {model:hero,wave,amt}=fish[skin]
     fish.forEach(({model},i)=>model.visible=i===skin)
     const q=power(g),air=g.stand<0
@@ -156,10 +157,10 @@ export async function createStage(canvas,quality){
         if(a>=1.68&&a-dt<1.68)fx.burst(5,-3.29,-s+.26,'water',80)
         if(a>=5&&a-dt<5)fx.burst(6.2,-3.3,-s-1,'water',135)
         const crane=ease((a-.6)/1.4)
-        const reveal=ease((a-3.2)/.87)-ease((a-5.35)/1.1)
-        pos.set(8.8+reveal*2.7,lerp(2.45,-1.9,crane)+reveal*2.8,-s+5.8+4*reveal)
-        target.set(lerp(1.35,5,crane)-reveal,lerp(.9,-2.75,crane)+reveal*2.5,-s)
-        fov=portrait?68:46
+        const reveal=ease((a-2.7)/.83)-ease((a-5.35)/1.05)
+        pos.set(8.8+reveal*2.7,lerp(2.45,-1.98,crane)+reveal*2.8,-s+5.8+4*reveal)
+        target.set(lerp(1.35,5.45,crane)-reveal*1.5,lerp(1.42,-2.91,crane)+reveal*2.84,-s)
+        fov=portrait?68:Math.min(66,46+Math.max(ratio-1.84,0)*19)
       }else{
         const shot=Math.min(a,4.45)
         const market=g.chapter===1

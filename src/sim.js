@@ -126,3 +126,27 @@ export function tick(g,side=0,forward=0,dt=step){
     g.tokens.add(p.i);g.events.push({type:'token',p})
   }
 }
+
+// Estimate the centre of the next platform when the fish will reach its height.
+// The player still controls power, timing and any offset to dodge an obstacle.
+export function leadAngle(g){
+  const next=g.pads[g.stand+1]
+  if(g.stand<0||!next)return 0
+  const {vy}=launch(g)
+  const flight=(vy+Math.sqrt(vy*vy+2*gravity*(g.y-next.y)))/gravity
+  return clamp(Math.atan2(px(next,g.t+flight)-g.x,next.s-g.s),-1.48,1.48)
+}
+
+export function guidance(g,pred){
+  if(pred.safe)return 'Release'
+  if(pred.threat)return {knife:'Cleaver!',melon:'Melon!',gull:'Gull!'}[pred.threat.event]
+  const next=g.pads[g.stand+1]
+  if(!next)return ''
+  const {vx,vy,vs}=launch(g)
+  const flight=(vy+Math.sqrt(vy*vy+2*gravity*(g.y-next.y)))/gravity
+  const ahead=g.s+vs*flight-next.s
+  const off=g.x+vx*flight-px(next,g.t+flight)
+  if(ahead<-.48*next.d)return 'Too short'
+  if(ahead>.48*next.d)return 'Too far'
+  return off<0?'Aim right':'Aim left'
+}
