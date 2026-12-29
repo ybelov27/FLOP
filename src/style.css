@@ -141,3 +141,9 @@ body[data-mode=intro] #panel{width:min(39vw,520px)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 #renderInfo{color:var(--dim);font-size:clamp(11px,1.34vmin,14px);letter-spacing:.02em;margin:9px 0 4px;font-variant-numeric:tabular-nums}
 #fps{position:absolute;right:calc(var(--inset) + 10px);bottom:calc(var(--inset) + 52px);font-size:13px;font-weight:750;font-variant-numeric:tabular-nums}
+
+body[data-input=pad] :is(button,input):focus{outline:1px solid var(--accent);outline-offset:4px}
+body[data-input=pad] #mainmenu:has(button:focus) button:not(:focus){color:var(--dim);transform:none;font-weight:590}
+body[data-input=pad] #mainmenu button:focus{color:var(--paper);transform:translateX(.38em);font-weight:780;outline:none}
+body[data-input=pad] #mainmenu:has(button:focus) button:not(:focus):before{opacity:0}
+body[data-input=pad] #mainmenu button:focus:before{opacity:1}

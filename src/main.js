@@ -1,3 +1,4 @@
+import {makeController} from './controller.js'
 import {readSave, capture, resume, finish, medalCount, saveLabel, nextChapter} from './progress.js'
 import {onAssetProgress} from './assets.js'
 import './style.css'
@@ -51,6 +52,65 @@ let stage,g=game(),mode='loading',panel='',before='',clock=0,elapsed=0,accum=0,p
 let last=0,ready=false,previousShotTime=0,frames=0,measureStart=0
 let redraw=false, aimOffset=0, safeBefore=false
 const keys=new Set()
+let usingPad=false, padHeld=false
+function padActivity(active=true){
+  if(usingPad===active)return
+  usingPad=active
+  document.body.dataset.input=active?'pad':''
+}
+function gameBack(){
+  if(panel)close()
+  else if(mode==='play')pause()
+  else if(mode==='movie')end()
+}
+function menuList(){
+  if(panel)return [...$('panel').querySelectorAll('button:not(:disabled):not(.close),input')]
+  if(mode==='home')return [...$('mainmenu').querySelectorAll('button'),$('help'),$('audio')]
+  if(mode==='movie')return [$('skip')]
+  return []
+}
+function navigate(dx,dy){
+  const list=menuList()
+  if(!list.length)return
+  const active=document.activeElement
+  if(dx&&active?.tagName==='INPUT'){
+    active.value=clamp(Number(active.value)+dx*5,0,100)
+    active.dispatchEvent(new Event('input'))
+  }else{
+    const current=list.indexOf(active)
+    const delta=dy||dx
+    const idx=current<0&&((mode==='home'&&!panel)||delta<0)?0:current
+    list[(idx+delta+list.length)%list.length].focus()
+    audio.sound('paper',.08,1.52)
+  }
+}
+const pad=makeController({
+  playing:()=>mode==='play'&&!panel,
+  activity:()=>padActivity(),
+  confirm:down=>{
+    if(!down){
+      if(padHeld&&mode==='play'&&!panel)release(g)
+      padHeld=false
+      return
+    }
+    audio.start()
+    if(mode==='play'&&!panel){
+      padHeld=true
+      charge()
+      return
+    }
+    const list=menuList()
+    const item=list.includes(document.activeElement)?document.activeElement:list[0]
+    if(item&&item.tagName!=='INPUT'){
+      const oldPanel=panel
+      item.click()
+      if(oldPanel&&oldPanel===panel)$(item.id)?.focus()
+    }
+  },
+  navigate,back:gameBack,start:()=>{if(mode==='home'&&!panel)$('start').click();else gameBack()},
+  retry,
+  disconnect:()=>{padActivity(false);if(mode==='play'&&!panel)pause();cancel()}
+})
 const sum=()=>medalCount(data)
 function toggleAudio(){
   data.sound=!data.sound;audio.mix();save();soundIcon()
@@ -69,7 +129,7 @@ function buttons(){
   bind('help',help);bind('tips',help);bind('skip',end)
 }
 function cancel(){
-  keys.clear();pointer=null
+  keys.clear();pointer=null;padHeld=false
   if(g.holding&&data.assist)g.aim=0
   g.holding=false;g.charge=0;safeBefore=false
 }
@@ -132,11 +192,11 @@ function pause(){
 }
 function help(){
   modal('help','<small>Controls</small><h2>How to play</h2><p>Follow the platforms to the sea. Aim for the green landing ring.</p>'+rows([
-    [touch?'Touch & hold':'Hold Space or click','Build jump power. It cycles up and down.'],
-    [touch?'Slide sideways':'A / D or drag',data.assist?'Aim assist tracks the next platform. Adjust to dodge hazards.':'Turn while charging. Aim assist is available in Settings.'],
+    [usingPad?'Hold A':touch?'Touch & hold':'Hold Space or click','Build jump power. It cycles up and down.'],
+    [usingPad?'Left stick':touch?'Slide sideways':'A / D or drag',data.assist?'Aim assist tracks the next platform. Adjust to dodge hazards.':'Turn while charging. Aim assist is available in Settings.'],
     ['Release','Flop! Green means a platform is in reach.'],
-    [touch?'Tap midair':'Space midair','Flick your tail once to save a short jump.'],
-    [touch?'Sink':'WASD / arrows',''+(touch?'Save your progress by landing in a sink.':'Steer in flight. Land in a sink to save.')],
+    [usingPad?'A midair':touch?'Tap midair':'Space midair','Flick your tail once to save a short jump.'],
+    [usingPad?'Y / Start':touch?'Sink':'WASD / arrows',usingPad?'Retry a checkpoint or pause.':(touch?'Save your progress by landing in a sink.':'Steer in flight. Land in a sink to save.')],
     ['Gold medals','Keep each medal you collect, even on a retry. Three unlock a new fish.']
   ])+'<div class="stack">'+button('ok','Got it','primary')+'</div>')
   bind('ok',close)
@@ -215,6 +275,7 @@ function say(text,top=false,duration=1.6){
 function effects(){
   for(const e of g.events){
     stage.event(g,e)
+    if(usingPad&&!data.reduced)pad.rumble(e.type)
     switch(e.type){
       case 'jump':audio.sound(e.spring?'spring':'air',.43,e.spring?.82:1.19);audio.sound('slap',.34,1.45);break
       case 'tail':audio.sound('air',.68,.91);say('Tail flick!',false,.7);break
@@ -241,7 +302,10 @@ function hud(){
   set('coins',[0,1,2].map(i=>i<g.tokens.size?'<i class="got"></i>':'<i></i>').join(''))
   $('track').firstElementChild.style.width=clamp(g.s/g.pads.at(-1).s*100,0,100)+'%'
   let tip=''
-  if(g.holding)tip=touch?'Slide to aim · <b>Release to flop</b>':'<b>A</b> <b>D</b> or drag to aim &nbsp; · &nbsp; Release to jump'
+  if(usingPad&&g.holding)tip='<b>Left stick</b> Aim &nbsp; · &nbsp; Release <b>A</b> to jump'
+  else if(usingPad&&g.stand<0&&!g.boosted&&!g.respawn)tip='<b>A</b> Tail flick &nbsp; · &nbsp; <b>Left stick</b> Steer'
+  else if(usingPad&&g.stand>=0&&g.furthest<3)tip='Hold <b>A</b> to charge &nbsp; · &nbsp; <b>Left stick</b> Aim'
+  else if(g.holding)tip=touch?'Slide to aim · <b>Release to flop</b>':'<b>A</b> <b>D</b> or drag to aim &nbsp; · &nbsp; Release to jump'
   else if(g.stand<0&&!g.boosted&&!g.respawn)tip=touch?'<b>Tap</b> for a tail flick':'<b>Space</b> Tail flick &nbsp; · &nbsp; <b>WASD</b> Steer'
   else if(g.stand>=0&&g.furthest<3)tip=touch?'<b>Hold anywhere</b> to charge · Slide to aim':'Hold <b>Space</b> or click to charge &nbsp; · &nbsp; <b>A</b> <b>D</b> Aim'
   else if(g.stand>=0&&g.pads[g.stand].boost)tip='<b>Spring launch</b> · Extra distance!'
@@ -265,24 +329,18 @@ function input(){
     if(document.hidden&&mode==='play'&&!panel)pause()
     audio.background(document.hidden)
   })
+  window.addEventListener('pointerdown',()=>padActivity(false))
   window.addEventListener('keydown',e=>{
+    padActivity(false)
     if(e.repeat)return
     if(['ArrowUp','ArrowDown'].includes(e.code)&&(panel||mode==='home')&&document.activeElement?.tagName!=='INPUT'){
       e.preventDefault()
-      const list=Array.from(document.querySelectorAll((panel?'#panel':'#mainmenu')+' button:not(:disabled):not(.close)'))
-      if(list.length){
-        const current=list.indexOf(document.activeElement)
-        const idx=current<0&&(mode==='home'&&!panel||e.code==='ArrowUp')?0:current
-        list[(idx+(e.code==='ArrowUp'?-1:1)+list.length)%list.length].focus()
-        audio.sound('paper',.08,1.52)
-      }
+      navigate(0,e.code==='ArrowUp'?-1:1)
       return
     }
     if(e.code==='KeyM'){toggleAudio();return}
     if(e.code==='Escape'||e.code==='KeyP'){
-      if(panel)close()
-      else if(mode==='play')pause()
-      else if(mode==='movie')end()
+      gameBack()
       return
     }
     if((e.code==='Space'||e.code==='Enter')&&document.activeElement?.tagName==='BUTTON')return
@@ -321,6 +379,7 @@ function input(){
 }
 const pressed=(a,b)=>Number(keys.has(a)||keys.has(b))
 function frame(now){
+  const stick=pad.poll()
   show('fps',data.stats===true&&mode==='play'&&!panel)
   if(mode==='play'&&!panel){
     frames++
@@ -334,8 +393,8 @@ function frame(now){
     clock+=dt;elapsed+=dt
     if(mode==='play'){
       accum+=dt
-      const x=pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft')
-      const y=pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown')
+      const x=clamp(stick.x+pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft'),-1,1)
+      const y=clamp(stick.y+pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown'),-1,1)
       const time=g.t
       while(accum>=step){
         tick(g,x,y)
