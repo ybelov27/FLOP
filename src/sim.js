@@ -3,7 +3,7 @@ export const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 export const step=1/120
 export const gravity=23
 export const px=(p,t)=>p.x+(p.event==='move'?Math.sin(t*1.5+p.i)*1.75:0)
-export const hazard=(p,t)=>p.event==='knife'?{x:p.x,y:p.y+1.1+Math.cos(3.8*t)*1.05}:
+export const hazard=(p,t)=>p.event==='knife'?{x:p.x,y:p.y+1.95+1.76*Math.tanh(3*Math.cos(3.8*t))}:
   {x:p.x+Math.sin(t*2.5)*3.6,y:p.y+(p.event==='gull'?1.3:0.56)}
 export const hasHazard=p=>['knife','gull','melon'].includes(p.event)
 export const onPad=(p,x,s,t)=>Math.abs(x-px(p,t))<p.w*.48+.09 && Math.abs(s-p.s)<p.d*.48+.09 &&
@@ -51,13 +51,13 @@ function crossing(pads,fromY,x,s,y,time){
 }
 // Solve against the future position of each moving deck, using the same trajectory as live flight.
 export function predict(g,q=power(g)){
-  const {vx,vy,vs}=launch(g,q)
+  const {vx,vy,vs}=launch(g,q), {x,y,s}=g
   let end=(vy+Math.sqrt(vy*vy+2*gravity*(g.y+3.4)))/gravity, pad
   for(const p of g.pads){
     const t=(vy+Math.sqrt(vy*vy+2*gravity*(g.y-p.y)))/gravity
     if(t<end && onPad(p,g.x+vx*t,g.s+vs*t,g.t+t)){end=t;pad=p}
   }
-  return {end,pad,at(t){return [g.x+vx*t,g.y+vy*t-.5*gravity*t*t,g.s+vs*t]}}
+  return {end,pad,at(t){return [x+vx*t,y+vy*t-.5*gravity*t*t,s+vs*t]}}
 }
 function land(g,p){
   const fresh=p.i>g.furthest
