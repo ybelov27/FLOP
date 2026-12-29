@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { water } from './light.js'
+import { ocean, water } from './light.js'
 import { hazard, hasHazard, px } from './sim.js'
 import { chapters } from './story.js'
 import { platform } from './props.js'
@@ -83,7 +83,7 @@ export function gull(g){
 export function deck(group,g){
   const animate=[],pools=[],pieces=[]
   if(g.chapter){
-    const sea=water(120,212,g.chapter===2)
+    const sea=ocean(g.chapter===2)
     sea.position.set(0,-3.48,-56);group.add(sea);pools.push(sea)
   }
   for(const p of g.pads){

@@ -1,4 +1,7 @@
 import * as T from 'three'
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+import { reconstruction } from './upscale.js'
+import { Water } from 'three/addons/objects/Water.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
@@ -11,7 +14,8 @@ export function lens(canvas) {
   renderer.shadowMap.type=T.PCFSoftShadowMap
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(50,1,.08,170)
   const env=new RoomEnvironment(), pmrem=new T.PMREMGenerator(renderer)
-  scene.environment=pmrem.fromScene(env,.035).texture
+  const kitchen=pmrem.fromScene(env,.035).texture
+  scene.environment=kitchen
   pmrem.dispose(); env.dispose()
   const sun=new T.DirectionalLight(),skyLight=new T.HemisphereLight(),edge=new T.DirectionalLight()
   edge.position.set(-5,4,-7)
@@ -26,20 +30,61 @@ export function lens(canvas) {
   const buffer=new T.WebGLRenderTarget(1,1,{type:hdr?T.HalfFloatType:T.UnsignedByteType,depthTexture:depth,
     samples:Math.min(4,renderer.capabilities.maxSamples)})
   const bloom=new UnrealBloomPass(new T.Vector2(100,100),.17,.32,1.45)
-  const u={frame:{value:buffer.texture},depth:{value:depth},focus:{value:0},pixel:{value:new T.Vector2()},blur:{value:0},fade:{value:1}}
-  const quad=new FullScreenQuad(new T.ShaderMaterial({uniforms:u,depthTest:false,depthWrite:false,
+  const fsr=reconstruction(renderer)
+  const u={toneMappingExposure:{value:1},rays:{value:0},lightDepth:{value:null},camShadow:{value:new T.Matrix4()},inverseProjection:{value:camera.projectionMatrixInverse},frame:{value:buffer.texture},depth:{value:depth},focus:{value:0},pixel:{value:new T.Vector2()},blur:{value:0},fade:{value:1}}
+  const quad=new FullScreenQuad(new T.ShaderMaterial({uniforms:u,toneMapped:false,depthTest:false,depthWrite:false,
     vertexShader:`varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`
     varying vec2 v;
-    uniform sampler2D frame,depth;
+    #include <tonemapping_pars_fragment>
+    #include <packing>
+    uniform sampler2D frame,depth,lightDepth;
+    uniform float rays;
+    uniform mat4 camShadow,inverseProjection;
     uniform float blur,focus,fade;
     uniform vec2 pixel;
+    float linearDepth(vec2 uv){
+      return (.08*170.)/(170.-texture2D(depth,uv).r*(170.-.08));
+    }
+    // Paired depth samples attenuate concave corners and contacts, rejecting far silhouettes.
+    float contact(float z){
+      vec2 dir=vec2(.89,.46);
+      float r=clamp(.13/max(z,.05),.001,.085);
+      float occ=0.;
+      for(int n=1;n<=6;n++){
+        dir=mat2(.362,-.932,.932,.362)*dir;
+        vec2 offset=dir*vec2(pixel.x/pixel.y,1.)*r*(float(n)/6.);
+        vec2 delta=vec2(z-linearDepth(v+offset),z-linearDepth(v-offset));
+        vec2 near=smoothstep(vec2(.008),vec2(.088),delta)*(1.-smoothstep(vec2(.11),vec2(.51),delta));
+        occ+=dot(near,vec2(1.))*smoothstep(.003,.065,delta.x+delta.y);
+      }
+      return 1.-.047*occ;
+    }
+    // March view-space samples through the actual shadow map. Camera-space
+    // coordinates keep the light shafts registered to moving geometry.
+    float shafts(float dist){
+      vec4 view=inverseProjection*vec4(v*2.-1.,.5,1.);
+      vec3 ray=normalize(view.xyz);
+      float lengthToLight=min(dist/max(.001,-ray.z),18.);
+      vec3 origin=camShadow[3].xyz;
+      vec3 segment=mat3(camShadow)*ray*lengthToLight;
+      float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+      float visibility=0.;
+      for(int i=0;i<15;i++){
+        vec3 samplePos=origin+segment*((float(i)+jitter)/15.);
+        if(max(abs(samplePos.x-.5),abs(samplePos.y-.5))<.5){
+          float depthToSun=unpackRGBAToDepth(texture2D(lightDepth,samplePos.xy));
+          visibility+=step(samplePos.z,depthToSun);
+        }
+      }
+      return visibility*(lengthToLight/15.);
+    }
     void main(){
       vec3 col=texture2D(frame,v).rgb;
       if(blur>0.01){
         float z=texture2D(depth,v).r;
         float dist=(.08*170.)/(170.-z*(170.-.08));
-        float coc=smoothstep(.10,.75,abs(1.-focus/dist))*blur;
+        float coc=smoothstep(.18,.86,abs(1.-focus/dist))*blur;
         if(coc>.04){
           vec3 avg=col;
           vec2 dir=vec2(1.,0.);
@@ -51,11 +96,17 @@ export function lens(canvas) {
         }
       }
       vec2 p=v*2.-1.;
-      col*=1.-.097*dot(p,p);
-      col=mix(vec3(dot(col,vec3(.2126,.7152,.0722))),col,1.08);
+      float dist=linearDepth(v);
+      col*=contact(dist)*(1.-.165*dot(p,p));
+      if(rays>.0)col+=vec3(1.,.735,.44)*shafts(dist)*rays;
+      col=mix(vec3(dot(col,vec3(.2126,.7152,.0722))),col,.94);
+      col=ACESFilmicToneMapping(max(col,vec3(0.)));
+      col=sRGBTransferOETF(vec4(col,1.)).rgb;
+      // A slight split tone retains neutral mids and cools the shadows.
+      float l=dot(col,vec3(.2126,.7152,.0722));
+      col+=vec3(-.012,.012,.022)*(1.-smoothstep(.12,.62,l));
+      col=(col-.42)*1.07+.42;
       gl_FragColor=vec4(max(vec3(0.),col)*fade,1.);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
     }`
   }))
   const skydome=new T.Mesh(new T.SphereGeometry(138,48,24),new T.ShaderMaterial({
@@ -72,19 +123,38 @@ export function lens(canvas) {
   skydome.renderOrder=-20
   scene.add(skydome)
   const dir=new T.Vector3()
-  let quality='high'
+  let quality='high',chapter=0
+  const hdris=new Map()
+  const environments=['','kloofendal_48d_partly_cloudy_puresky','industrial_sunset_puresky']
+  function applySky(i){
+    const map=hdris.get(i)
+    skydome.visible=!map
+    scene.background=map||null
+    scene.environment=map||kitchen
+    scene.environmentIntensity=map?(i===1?.25:.56):.31
+    scene.backgroundIntensity=i===1?.66:.97
+    scene.backgroundRotation.y=scene.environmentRotation.y=i===2?-1.79:-1.61
+  }
   function light(i){
+    chapter=i
     const sunset=i===2
-    dir.set(...[[13,10,-6],[10,17,-8],[10,8,-18]][i]).normalize().multiplyScalar(25)
+    applySky(i)
+    if(i&&!hdris.has(i)){
+      new HDRLoader().load('./environments/'+environments[i]+'.hdr',map=>{
+        map.mapping=T.EquirectangularReflectionMapping
+        hdris.set(i,map);if(chapter===i)applySky(i)
+      })
+    }
+    dir.set(...[[14,8,-8],[10,17,-8],[10,8,-18]][i]).normalize().multiplyScalar(25)
     sun.color.set([0xffdb9d,0xffead2,0xffac64][i])
-    sun.intensity=[2.45,2.85,3.3][i]
+    sun.intensity=[3.6,2.6,3.6][i]
     skyLight.color.set(sunset?0x98bfff:0xbbdeff)
     skyLight.groundColor.set([0xffbc86,0xffe3b0,0xf9a4a3][i])
-    skyLight.intensity=[1.14,1.36,1.28][i]
-    edge.color.set(sunset?0xffcf95:0xbdefff);edge.intensity=i===0?1.18:.65
-    scene.environmentIntensity=i===0?.54:.48
-    renderer.toneMappingExposure=[1.08,.96,1.05][i]
-    scene.fog=new T.FogExp2([0x9bc8c7,0xace4f7,0xfbc3a0][i],[.027,.016,.013][i])
+    skyLight.intensity=[.47,.86,.76][i]
+    edge.color.set(sunset?0xffcf95:0xbdefff);edge.intensity=i===0?.44:.48
+    
+    renderer.toneMappingExposure=[.92,.94,1.06][i]
+    scene.fog=new T.FogExp2([0x293c42,0x82aabd,0xe5a881][i],[.022,.011,.012][i])
     const s=skydome.material.uniforms
     s.top.value.set(sunset?0x374db9:0x1686ce)
     s.base.value.set(sunset?0xffac77:0xc0f3ff)
@@ -92,24 +162,38 @@ export function lens(canvas) {
   }
   function resize(q=quality){
     quality=q
-    const w=innerWidth,h=innerHeight,scale=quality==='eco'?.75:quality==='high'?1.6:1.12
+    const w=innerWidth,h=innerHeight
     camera.aspect=w/h;camera.updateProjectionMatrix()
-    const ratio=Math.min(devicePixelRatio*scale,Math.sqrt((q==='high'?2600000:q==='eco'?780000:1500000)/(w*h)),scale)
-    renderer.setPixelRatio(ratio); renderer.setSize(w,h,false)
-    const dim=renderer.getDrawingBufferSize(new T.Vector2())
-    buffer.setSize(dim.x,dim.y);bloom.setSize(Math.floor(dim.x*.55),Math.floor(dim.y*.55))
-    u.pixel.value.set(1/dim.x,1/dim.y)
+    const limit=q==='high'?4400000:q==='balanced'?2800000:1400000
+    const pixelRatio=Math.min(devicePixelRatio,Math.sqrt(limit/(w*h)))
+    renderer.setPixelRatio(pixelRatio); renderer.setSize(w,h,false)
+    const out=renderer.getDrawingBufferSize(new T.Vector2())
+    const scale=Math.min(q==='high'?1:q==='balanced'?.77:.59,Math.sqrt((q==='high'?2350000:q==='eco'?680000:1330000)/(out.x*out.y)))
+    const width=Math.max(1,Math.round(out.x*scale)),height=Math.max(1,Math.round(out.y*scale))
+    const samples=Math.min(q==='high'?4:q==='balanced'?2:0,renderer.capabilities.maxSamples)
+    if(buffer.samples!==samples){buffer.dispose();buffer.samples=samples}
+    buffer.setSize(width,height)
+    bloom.setSize(Math.floor(width*.55),Math.floor(height*.55))
+    u.pixel.value.set(1/width,1/height)
+    fsr.resize(width,height,out.x,out.y)
+    canvas.dataset.resolution=hdr?width+'×'+height+' → '+out.x+'×'+out.y:out.x+'×'+out.y
+    canvas.dataset.filter=hdr?(width<out.x?'FSR 1 · EASU + RCAS':'MSAA + RCAS'):'MSAA'
   }
   function render(s,focus=0,fade=1){
     skydome.position.copy(camera.position)
     sun.target.position.set(0,0,-Math.round((s+4)*8)/8)
     sun.position.copy(sun.target.position).add(dir)
-    if(quality==='eco'||!hdr){renderer.setRenderTarget(null);renderer.render(scene,camera);return}
+    if(!hdr){renderer.setRenderTarget(null);renderer.render(scene,camera);return}
     u.focus.value=focus;u.blur.value=focus?Math.min(buffer.height/115,10):0
     u.fade.value=fade
+    u.toneMappingExposure.value=renderer.toneMappingExposure
+    u.rays.value=quality==='high'&&chapter===0?.0034:0
     renderer.setRenderTarget(buffer);renderer.render(scene,camera)
     if(quality==='high')bloom.render(renderer,null,buffer)
-    renderer.setRenderTarget(null);quad.render(renderer)
+    u.camShadow.value.multiplyMatrices(sun.shadow.matrix,camera.matrixWorld)
+    u.lightDepth.value=sun.shadow.map.texture
+    renderer.setRenderTarget(fsr.encoded);quad.render(renderer)
+    fsr.resolve()
   }
   light(0); resize()
   return {renderer,scene,camera,light,resize,render}
@@ -138,4 +222,49 @@ export function water(w,d,sunset=false){
   }
   const m=new T.Mesh(new T.PlaneGeometry(w,d,Math.max(5,Math.ceil(w)),Math.ceil(d*1.5)).rotateX(-Math.PI/2),mat)
   m.receiveShadow=true;m.userData.time=time;return m
+}
+
+// Periodic ripples from the gradients of wind-driven waves at several scales.
+// Shared by both waterfronts. The planar reflection is rendered from below the surface.
+let rippleMap
+function seaNormals(){
+  if(rippleMap)return rippleMap
+  const n=256, pixels=new Uint8Array(n*n*4)
+  const slopes=new Float32Array(n*n*2)
+  for(let i=1;i<=48;i++){
+    const length=2+Math.floor(i**1.12)
+    const kx=Math.round(length*Math.sin(7.94*i)*.67),ky=Math.round(length*Math.cos(i*.47))
+    const a=.087/(i**.36)
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const w=a*Math.cos(2*Math.PI*(kx*x+ky*y)/n+3.782*i)
+      slopes[(y*n+x)*2]+=w*kx/length
+      slopes[(y*n+x)*2+1]+=w*ky/length
+    }
+  }
+  for(let i=0;i<n*n;i++){
+    const x=slopes[i*2],z=slopes[i*2+1],s=127/Math.hypot(x,z,1)
+    pixels.set([128+x*s,128+z*s,128+s,255],i*4)
+  }
+  rippleMap=new T.DataTexture(pixels,n,n,T.RGBAFormat)
+  rippleMap.wrapS=rippleMap.wrapT=T.RepeatWrapping
+  rippleMap.magFilter=T.LinearFilter;rippleMap.minFilter=T.LinearMipmapLinearFilter
+  rippleMap.generateMipmaps=true;rippleMap.needsUpdate=true
+  return rippleMap
+}
+export function ocean(sunset){
+  const surface=new Water(new T.PlaneGeometry(340,390),{
+    textureWidth:768,textureHeight:512,
+    waterNormals:seaNormals(),sunDirection:new T.Vector3(...(sunset?[10,8,-18]:[10,17,-8])).normalize(),
+    sunColor:sunset?0xffc28f:0xfff4dd,waterColor:sunset?0x00535d:0x006f75,
+    distortionScale:2.3,fog:true
+  })
+  surface.material.uniforms.size.value=12
+  surface.material.fragmentShader=surface.material.fragmentShader
+    .replace('float rf0 = 0.3;', 'float rf0 = .21;')
+    .replace('vec3( 0.1 ) + reflectionSample * 0.9','vec3(.014,.04,.044) + reflectionSample * 1.3')
+    .replace('diffuseLight * 0.3','diffuseLight * 0.06')
+    .replace('100.0, 2.0, 0.5','280.0, 5.0, 0.5')
+  surface.rotation.x=-Math.PI/2;surface.receiveShadow=true
+  surface.userData.time=surface.material.uniforms.time
+  return surface
 }
