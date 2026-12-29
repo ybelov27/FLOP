@@ -1,0 +1,69 @@
+// Run against a served production build, using the installed Chrome.
+// Drive only DOM controls and clock. No game-state hooks or test modes.
+import assert from 'node:assert/strict'
+import {chromium} from 'playwright-core'
+import {plan} from './pilot.js'
+const url=process.argv[2]||'http://localhost:4173/'
+const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']})
+try{
+  const page=await browser.newPage({viewport:{width:780,height:440},deviceScaleFactor:.7})
+  const errors=[]
+  page.on('pageerror',e=>console.error(e.stack)||errors.push(e.stack))
+  page.on('console',m=>{if(m.type()==="error"){console.error(m.text());errors.push(m.text())}})
+  page.on('response',r=>{if(r.status()>=400)errors.push(r.url())})
+  await page.addInitScript(()=>{
+    localStorage.setItem('flop-v1',JSON.stringify({quality:'eco',reduced:true}))
+    let time=0,id=1
+    const jobs=new Map()
+    window.requestAnimationFrame=fn=>{jobs.set(++id,fn);return id}
+    window.cancelAnimationFrame=id=>jobs.delete(id)
+    window.advance=count=>{
+      for(let i=0;i<count;i++){
+        const frame=[...jobs.values()];jobs.clear();time+=50
+        for(const fn of frame)fn(time)
+      }
+    }
+  })
+  await page.goto(url,{timeout:90000})
+  const press=sel=>page.evaluate(selector=>{const el=document.querySelector(selector);if(el.disabled||el.getClientRects().length===0)throw new Error('Unavailable '+el.id);el.click()},sel)
+  const mode=()=>page.evaluate(()=>document.body.dataset.mode)
+  const step=count=>page.evaluate(n=>window.advance(n),count)
+  await page.waitForFunction(()=>document.body.dataset.mode==="home",null,{polling:100,timeout:60000})
+  console.log(await mode());await step(1)
+  await press('#help');await press('#ok')
+  await press('#chapters')
+  assert.equal(await page.locator('#level1').isDisabled(),true)
+  await press('#level0')
+  for(let chapter=0;chapter<3;chapter++){
+    assert.equal(await mode(),'intro')
+    console.log(await mode());await step(1)
+    await press('#go')
+    assert.equal(await mode(),'play')
+    await page.keyboard.press('Escape')
+    await press('#controls');await press('#ok');await press('#resume')
+    const shots=plan(chapter)
+    for(const [i,shot] of shots.entries()){
+      await step(shot.wait)
+      await page.mouse.move(390,221)
+      await page.mouse.down()
+      await page.mouse.move(390+shot.angle*257.4,221)
+      await step(shot.duration)
+      assert.equal(await page.textContent('#range'),'Release','bad aim at '+chapter+'/'+i)
+      await page.mouse.up()
+      await step(shot.flight)
+      console.log('Cleared',chapter+1,i+1)
+    }
+    assert.equal(await mode(),'movie')
+    await press('#skip')
+    assert.equal(await mode(),'end')
+    await press('#next')
+  }
+  assert.equal(await mode(),'home')
+  const save=await page.evaluate(()=>JSON.parse(localStorage.getItem('flop-v1')))
+  assert.equal(save.unlocked,3)
+  assert.deepEqual(save.records.map(r=>r.gold),[3,3,3])
+  await press('#wardrobe');await press('#skin1');console.log(await mode());await step(1)
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('flop-v1')).skin),1)
+  assert.deepEqual(errors,[])
+  console.log('Campaign passed',save.records)
+}finally{await browser.close()}
