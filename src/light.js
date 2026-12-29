@@ -225,7 +225,7 @@ export function lens(canvas) {
     s.base.value.set(sunset ? 0xffac77 : 0xc0f3ff)
     s.light.value.copy(dir)
   }
-  function resize(q = quality, photo = false) {
+  function resize(q = quality, photo = false, closeup = false) {
     quality = q
     maxQuality = q === 'native' || q === 'high'
     const w = Math.max(innerWidth, 1),
@@ -243,7 +243,7 @@ export function lens(canvas) {
       q === 'native'
         ? 1
         : Math.min(
-            q === 'high' ? 1 : q === 'balanced' ? 0.77 : 0.59,
+            closeup || q === 'high' ? 1 : q === 'balanced' ? 0.77 : 0.59,
             Math.sqrt((q === 'high' ? 2350000 : q === 'eco' ? 680000 : 1330000) / (out.x * out.y)),
           )
     const width = Math.max(1, Math.round(out.x * scale)),

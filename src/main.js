@@ -3,7 +3,24 @@ import { createPhoto } from './photo.js'
 import { makeController } from './controller.js'
 import { readSave, capture, resume, finish, medalCount, saveLabel, nextChapter } from './progress.js'
 import { prepareAssets, streamDetails } from './assets.js'
+import { icon } from './icons.js'
+import {
+  action,
+  format,
+  medals,
+  coins,
+  briefing,
+  pauseMenu,
+  chart,
+  wardrobe,
+  instructions,
+  preferences,
+  qualities,
+  receipt,
+} from './menu.js'
 import './style.css'
+import './panels.css'
+import './hud.css'
 import './compact.css'
 import {
   game,
@@ -22,42 +39,67 @@ import { chapters } from './story.js'
 import { createStage } from './stage.js'
 import { soundtrack } from './audio.js'
 
+// Decode the six menu-only pictures while the GPU programs warm up.
+// Offline CSS already holds a complete copy of every image.
+function warmMenus() {
+  if (import.meta.env.MODE !== 'offline') {
+    const images = import.meta.glob('./ui/{finn,gordon,sumi,kitchen,market,pier}.webp', {
+      eager: true,
+      query: '?url',
+      import: 'default',
+    })
+    for (const src of Object.values(images)) {
+      const img = new Image()
+      img.fetchPriority = 'low'
+      img.src = src
+      void img.decode().catch(() => {})
+    }
+  }
+  for (const name of [
+    'italic 800 32px "Barlow Condensed"',
+    '700 24px "Barlow Condensed"',
+    '700 16px "Manrope Variable"',
+  ])
+    void document.fonts.load(name).catch(() => {})
+}
+
 const $ = (id) => document.getElementById(id)
 const cover = $('cover').querySelector('img')
+const tallCover = $('cover').querySelector('source')
+const originals = [cover.getAttribute('src'), tallCover.getAttribute('srcset')]
+const unlockedArt = import.meta.glob('./ui/cover-*.webp', { eager: true, query: '?url', import: 'default' })
+function equipCover(skin) {
+  const fish = ['finn', 'gordon', 'sumi'][skin]
+  const file = './ui/cover-' + fish
+  const [desktop, portrait] = skin
+    ? [unlockedArt[file + '.webp'], unlockedArt[file + '-phone.webp']]
+    : originals
+  if (!desktop || !portrait) {
+    cover.hidden = true
+    return
+  }
+  if (desktop === cover.getAttribute('src')) return
+  cover.hidden = true
+  tallCover.srcset = portrait
+  cover.src = desktop
+  if (cover.complete && cover.naturalWidth) cover.hidden = false
+}
 cover.onerror = () => (cover.hidden = true)
 cover.onload = () => (cover.hidden = false)
 if (cover.complete && !cover.naturalWidth) cover.hidden = true
-const icons = {
-  eye: '<path d="M2 12 Q12 -2 22 12 Q12 26 2 12Z"/><circle cx="12" cy="12" r="3"/><path d="M3 3L21 21"/>',
-  play: '<path fill="currentColor" d="M5 4Q5 2 7 3L21 11Q23 12 21 13L7 21Q5 22 5 20Z"/>',
-  sound: '<path d="M3 9H7L12 5V19L7 15H3Z M16 9Q19 12 16 15 M19 5Q25 12 19 19"/>',
-  muted: '<path d="M3 9H7L12 5V19L7 15H3Z M16 9L22 15 M22 9L16 15"/>',
-  settings:
-    '<path d="M3 6H8M13 6H21M3 12H13M18 12H21M3 18H6M11 18H21"/><circle cx="10" cy="6" r="2.2"/><circle cx="15.5" cy="12" r="2.2"/><circle cx="8.5" cy="18" r="2.2"/>',
-  pause: '<path stroke-width="5" d="M8 5V19M16 5V19"/>',
-  close: '<path d="M6 6L18 18 M6 18L18 6"/>',
-  chapters: '<path d="M2 6L9 3L16 6L22 3V18L16 21L9 18L2 21Z M9 3V18 M16 6V21"/>',
-  help: '<circle cx="12" cy="12" r="9.5"/><path d="M9 9A3.2 3.2 0 1 1 13 12L12 14 M12 17H12.02"/>',
-  reset: '<path d="M4 11A8 8 0 1 1 7 19 M3 4V11H10"/>',
-  fish: '<path d="M2 6L7 12Q14 2 22 12Q14 22 7 12L2 18Z M17 11H17.1"/>',
-  lock: '<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7A4 4 0 0 1 16 7V10"/>',
-  check: '<path d="M3 12L9 18L21 5"/>',
-  arrow: '<path d="M9 5L16 12L9 19"/>',
-}
-const icon = (name) => '<svg viewBox="0 0 24 24" aria-hidden="true">' + icons[name] + '</svg>'
 const set = (id, html) => {
   if ($(id).innerHTML !== html) $(id).innerHTML = html
 }
 const show = (id, yes = true) => ($(id).hidden = !yes)
-const format = (t) =>
-  Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0') + '.' + Math.floor((t * 10) % 10)
 const touch = matchMedia('(pointer:coarse)').matches
+const canHover = matchMedia('(any-hover:hover)')
 const key = 'flop-v1'
 let serialized
 try {
   serialized = localStorage.getItem(key)
 } catch {}
 const data = readSave(serialized, touch, matchMedia('(prefers-reduced-motion:reduce)').matches)
+equipCover(data.skin)
 let hasStorage = true
 function save() {
   try {
@@ -121,12 +163,15 @@ let redraw = false,
   aimOffset = 0,
   safeBefore = false
 const keys = new Set()
+let returnHome = 'start',
+  returnPause = 'resume'
 let usingPad = false,
   padHeld = false,
   lastSide = 0
 function padActivity(active = true) {
   if (usingPad === active) return
   usingPad = active
+  if (active) document.body.dataset.nav = 'keys'
   document.body.dataset.input = active ? 'pad' : ''
 }
 function gameBack() {
@@ -140,7 +185,12 @@ function gameBack() {
 }
 function menuList() {
   if (panel) return [...$('panel').querySelectorAll('button:not(:disabled):not(.close),input')]
-  if (mode === 'home') return [...$('mainmenu').querySelectorAll('button'), $('help'), $('audio')]
+  if (mode === 'home')
+    return [
+      ...$('mainmenu').querySelectorAll('button'),
+      $('help'),
+      ...$('tools').querySelectorAll('button:not([hidden])'),
+    ]
   if (mode === 'movie') return [$('skip')]
   return []
 }
@@ -152,7 +202,9 @@ function navigate(dx, dy) {
   const list = menuList()
   if (!list.length) return
   const active = document.activeElement
-  if (dx && active?.tagName === 'INPUT') {
+  if (dx && panel === 'settings' && active?.id === 'quality') {
+    changeQuality(dx)
+  } else if (dx && active?.tagName === 'INPUT') {
     active.value = clamp(Number(active.value) + dx * 5, 0, 100)
     active.dispatchEvent(new Event('input'))
   } else {
@@ -219,18 +271,20 @@ function toggleAudio() {
   audio.mix()
   save()
   soundIcon()
-  if (panel === 'settings') settings()
+  if (panel === 'settings') syncSettings()
 }
 function soundIcon() {
   set('audio', icon(data.sound ? 'sound' : 'muted'))
   $('audio').setAttribute('aria-label', data.sound ? 'Mute sound' : 'Enable sound')
 }
 function bind(id, action) {
-  $(id).onclick = () => {
+  $(id).onclick = (e) => {
+    if (mode === 'home' && !panel && !['audio', 'fullscreen'].includes(id)) returnHome = id
+    if (panel === 'pause' && ['controls', 'pauseOptions', 'photoMode'].includes(id)) returnPause = id
     audio.start()
     audio.sound('paper', 0.25, 0.89 + Math.random() * 0.18)
-    action()
-    $(id)?.blur()
+    action(e)
+    if (!usingPad && e.detail && document.activeElement === e.currentTarget) e.currentTarget.blur()
   }
 }
 const photo = createPhoto({
@@ -238,6 +292,7 @@ const photo = createPhoto({
   leave: () => {
     redraw = true
     pause()
+    focusMenu('photoMode')
   },
   click: () => audio.sound('paper', 0.54, 1.43),
 })
@@ -259,16 +314,49 @@ function openPhoto() {
   )
   photo.show(g.stand < 0 ? 0.2 : data.skin === 1 ? 0.61 : 0.99)
 }
+function screenIcon() {
+  const active = !!document.fullscreenElement
+  set('fullscreen', icon(active ? 'contract' : 'expand'))
+  $('fullscreen').setAttribute('aria-label', active ? 'Exit fullscreen' : 'Enter fullscreen')
+}
 function buttons() {
+  document.body.dataset.motion = data.reduced ? 'reduce' : 'full'
+  document.body.dataset.nav = touch || !canHover.matches ? 'touch' : 'pointer'
+  if (document.fullscreenEnabled) {
+    screenIcon()
+    document.addEventListener('fullscreenchange', screenIcon)
+    bind('fullscreen', async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen()
+        else await document.documentElement.requestFullscreen()
+      } catch {
+        // Embedded pages can deny fullscreen even when the API is present.
+        show('fullscreen', false)
+      }
+    })
+  }
+  for (const [id, art] of [
+    ['start', 'play'],
+    ['chapters', 'chapters'],
+    ['wardrobe', 'fish'],
+    ['options', 'gear'],
+  ]) {
+    $(id).className = 'action'
+    set(id, action($(id).textContent, art))
+  }
+  $('prompts').querySelector('.confirm').innerHTML = icon('enter')
+  $('score').querySelector('.clock i').innerHTML = icon('time')
+  $('photoSave').insertAdjacentHTML('afterbegin', icon('camera'))
   set('photoExit', icon('close'))
   set('photoClean', icon('eye'))
   soundIcon()
   for (const id of ['pause', 'reset', 'tips']) set(id, icon(id === 'tips' ? 'help' : id))
-  $('help').insertAdjacentHTML('afterbegin', icon('help'))
+  $('help').insertAdjacentHTML('afterbegin', icon('gamepad'))
   $('skip').insertAdjacentHTML('beforeend', icon('arrow'))
   bind('start', () => intro(nextChapter(data)))
   bind('chapters', levels)
   bind('wardrobe', locker)
+  bind('collection', locker)
   bind('options', settings)
   bind('reset', retry)
   bind('audio', toggleAudio)
@@ -307,11 +395,14 @@ function state(next) {
   show('pause', next === 'play')
   show('hud', next === 'play')
   show('movie', next === 'movie')
-  set(
-    'start',
-    (data.unlocked > 0 && data.unlocked < 3) || data.runs[nextChapter(data)] ? 'Continue' : 'New game',
-  )
-  set('collection', icon('fish') + '<b>' + String(sum()).padStart(2, '0') + '</b><span>/ 09</span>')
+  const continuing = (data.unlocked > 0 && data.unlocked < 3) || data.runs[nextChapter(data)]
+  $('start').querySelector('span').textContent = continuing ? 'Continue' : 'New game'
+  set('collection', medals(sum()))
+  $('collection').setAttribute('aria-label', sum() + ' of 9 medals collected. Open fish locker')
+  show('fullscreen', next === 'home' && !!document.fullscreenEnabled)
+  show('prompts', next === 'home')
+  if (next === 'play') $('game').focus({ preventScroll: true })
+  else if (next === 'home' && ready) focusMenu(returnHome)
   audio.quiet(next === 'intro')
 }
 function setup(i) {
@@ -328,6 +419,10 @@ function home() {
   setup(0)
   state('home')
 }
+function focusMenu(id) {
+  const target = $(id)
+  if (target && (usingPad || document.body.dataset.nav === 'keys')) target.focus({ preventScroll: true })
+}
 function modal(name, body, closable = true) {
   cancel()
   if (panel === 'pause' && name !== 'pause') before = 'pause'
@@ -341,6 +436,14 @@ function modal(name, body, closable = true) {
       : '') + body
   $('panel').scrollTop = 0
   if (closable) bind('close', close)
+  const selected =
+    name === 'locker'
+      ? 'skin' + data.skin
+      : name === 'chapters'
+        ? 'level' + nextChapter(data)
+        : menuList()[0]?.id
+  $('panel').focus({ preventScroll: true })
+  focusMenu(selected)
 }
 function close() {
   if (mode === 'intro' || mode === 'end') {
@@ -350,18 +453,15 @@ function close() {
   if (before === 'pause' && panel !== 'pause') {
     before = ''
     pause()
+    focusMenu(returnPause)
     return
   }
   panel = before = ''
   document.body.dataset.panel = ''
   show('overlay', false)
   audio.quiet(false)
-}
-function button(id, label, style = 'secondary') {
-  return '<button class="' + style + '" id="' + id + '">' + label + '</button>'
-}
-function rows(items) {
-  return items.map(([a, b]) => '<div class="row"><b>' + a + '</b><span>' + b + '</span></div>').join('')
+  if (mode === 'play') $('game').focus({ preventScroll: true })
+  else if (mode === 'home') focusMenu(returnHome)
 }
 function intro(i) {
   setup(i)
@@ -371,30 +471,8 @@ function intro(i) {
     best = saved ? null : bestRun(i)
   const resumeText = saved
     ? saveLabel(data, i) + ' · ' + format(saved.t) + ' · ' + saved.tokens.length + '/3 medals'
-    : personalize(c.ticket)
-  modal(
-    'intro',
-    '<small>Chapter 0' +
-      (i + 1) +
-      ' &nbsp; / &nbsp; ' +
-      c.time +
-      '</small><h2>' +
-      c.title +
-      '</h2><p>' +
-      personalize(c.line) +
-      '</p><div class="ticket">' +
-      resumeText +
-      '</div><p>' +
-      c.mission +
-      '</p><div class="stack">' +
-      button('go', (saved ? 'Resume' : 'Begin') + icon('arrow'), 'primary') +
-      (saved
-        ? button('newRun', 'Restart chapter')
-        : best
-          ? button('race', 'Race ghost · ' + format(best.duration))
-          : '') +
-      '</div>',
-  )
+    : ''
+  modal('intro', briefing({ ...c, ticket: personalize(c.ticket) }, i, personalize(c.line), resumeText, best))
   bind('go', () => {
     if (saved) resume(data, g)
     play()
@@ -408,7 +486,18 @@ function play(rival = null) {
   state('play')
   show('ghostTimer', !!race)
   if (race) set('ghostTimer', 'Ghost · ' + format(race.duration))
-  set('zone', 'Chapter 0' + (g.chapter + 1) + ' &nbsp; / &nbsp; ' + chapters[g.chapter].location)
+  set('zone', '0' + (g.chapter + 1))
+  $('zone').setAttribute('aria-label', 'Chapter ' + (g.chapter + 1) + ', ' + chapters[g.chapter].location)
+  const goal = g.pads.at(-1).s
+  set(
+    'track',
+    '<i></i>' +
+      g.pads
+        .filter((p) => p.save)
+        .map((p) => '<b style="left:' + (100 * p.s) / goal + '%"></b>')
+        .join('') +
+      '<b style="left:100%"></b>',
+  )
   set('chapter', chapters[g.chapter].title)
   hud()
 }
@@ -426,20 +515,8 @@ function pause() {
     ? 'Storage unavailable · This session only'
     : g.checkpoint
       ? 'Saved at ' + saveLabel(data, g.chapter)
-      : 'Game menu'
-  modal(
-    'pause',
-    '<small>' +
-      msg +
-      '</small><h2>Paused</h2><div class="stack">' +
-      button('resume', 'Resume', 'primary') +
-      button('photoMode', 'Photo mode') +
-      button('restart', 'Restart chapter') +
-      button('controls', 'How to play') +
-      button('pauseOptions', 'Settings') +
-      button('quit', 'Main menu') +
-      '</div>',
-  )
+      : ''
+  modal('pause', pauseMenu(chapters[g.chapter], msg, g.t))
   bind('resume', close)
   bind('photoMode', openPhoto)
   bind('restart', freshStart)
@@ -448,39 +525,7 @@ function pause() {
   bind('quit', home)
 }
 function help() {
-  modal(
-    'help',
-    '<small>Controls</small><h2>How to play</h2><p>Follow the platforms to the sea. Aim for the green landing ring.</p>' +
-      rows([
-        [
-          usingPad ? 'Hold A' : touch ? 'Touch & hold' : 'Hold Space or click',
-          'Build jump power. It cycles up and down.',
-        ],
-        [
-          usingPad ? 'Left stick' : touch ? 'Slide sideways' : 'A / D or drag',
-          data.assist
-            ? 'Aim assist tracks the next platform. Adjust to dodge hazards.'
-            : 'Turn while charging. Aim assist is available in Settings.',
-        ],
-        ['Release', 'Flop! Green means a platform is in reach.'],
-        [
-          usingPad ? 'A midair' : touch ? 'Tap midair' : 'Space midair',
-          'Flick your tail once to save a short jump.',
-        ],
-        [
-          usingPad ? 'Y / Start' : touch ? 'Sink' : 'WASD / arrows',
-          usingPad
-            ? 'Retry a checkpoint or pause.'
-            : touch
-              ? 'Save your progress by landing in a sink.'
-              : 'Steer in flight. Land in a sink to save.',
-        ],
-        ['Gold medals', 'Keep each medal you collect, even on a retry. Three unlock a new fish.'],
-      ]) +
-      '<div class="stack">' +
-      button('ok', 'Got it', 'primary') +
-      '</div>',
-  )
+  modal('help', instructions(usingPad ? 'pad' : touch ? 'touch' : 'keyboard', data.assist, sum()))
   bind('ok', close)
 }
 function updateRenderInfo() {
@@ -488,154 +533,123 @@ function updateRenderInfo() {
   const { resolution, filter } = $('game').dataset
   $('renderInfo').textContent = filter + '   /   ' + resolution
 }
-function settings() {
-  const choice = (id, label, value) =>
-    '<button class="setting" id="' +
-    id +
-    '"><span>' +
-    label +
-    '</span><b>' +
-    value +
-    icon('arrow') +
-    '</b></button>'
-  const slider = (id, label) =>
-    '<label class="setting"><span>' +
-    label +
-    '</span><input aria-label="' +
-    label +
-    '" type="range" id="' +
-    id +
-    '" min="0" max="100" value="' +
-    Math.round(data[id] * 100) +
-    '"></label>'
-  modal(
-    'settings',
-    '<small>Preferences</small><h2>Settings</h2><div class="stack">' +
-      choice(
-        'quality',
-        'Rendering',
-        { native: 'Native', high: 'Cinematic', balanced: 'Balanced', eco: 'Performance' }[data.quality],
-      ) +
-      '<div id="renderInfo"></div>' +
-      choice('stats', 'FPS counter', data.stats ? 'On' : 'Off') +
-      choice('assist', 'Aim assist', data.assist ? 'On' : 'Off') +
-      choice('motion', 'Camera shake', data.reduced ? 'Off' : 'On') +
-      choice('soundToggle', 'Master sound', data.sound ? 'On' : 'Off') +
-      slider('music', 'Music') +
-      slider('effects', 'Sound effects') +
-      button('ok', 'Back', 'primary') +
-      '</div>',
-  )
+function syncSettings() {
+  for (const [id, enabled] of Object.entries({
+    stats: data.stats,
+    assist: data.assist,
+    motion: !data.reduced,
+    soundToggle: data.sound,
+  })) {
+    $(id).setAttribute('aria-pressed', String(enabled))
+    $(id).querySelector('b').textContent = enabled ? 'On' : 'Off'
+  }
+  $('quality').querySelector('em').textContent = qualities[data.quality]
+  document.body.dataset.motion = data.reduced ? 'reduce' : 'full'
   updateRenderInfo()
-  bind('stats', () => {
-    data.stats = !data.stats
-    save()
-    settings()
+}
+function changeQuality(direction) {
+  const list = Object.keys(qualities)
+  data.quality = list[(list.indexOf(data.quality) + direction + list.length) % list.length]
+  fitScreen(true)
+  redraw = true
+  save()
+  syncSettings()
+}
+function settings() {
+  modal('settings', preferences())
+  syncSettings()
+  bind('quality', (e) => {
+    const left = $('quality').querySelector('svg').getBoundingClientRect()
+    changeQuality(e.detail && e.clientX >= left.left - 15 && e.clientX <= left.right + 15 ? -1 : 1)
   })
-  bind('quality', () => {
-    data.quality = { high: 'balanced', balanced: 'eco', eco: 'native', native: 'high' }[data.quality]
-    stage.resize(data.quality)
-    redraw = true
-    save()
-    settings()
-  })
-  bind('assist', () => {
-    data.assist = !data.assist
-    g.aim = 0
-    save()
-    settings()
-  })
-  bind('motion', () => {
-    data.reduced = !data.reduced
-    save()
-    settings()
-  })
+  for (const [id, prop] of [
+    ['stats', 'stats'],
+    ['assist', 'assist'],
+    ['motion', 'reduced'],
+  ]) {
+    bind(id, () => {
+      data[prop] = !data[prop]
+      if (id === 'assist') g.aim = 0
+      save()
+      syncSettings()
+    })
+  }
   bind('soundToggle', toggleAudio)
   bind('ok', close)
-  for (const id of ['music', 'effects'])
-    $(id).oninput = (e) => {
-      data[id] = Number(e.target.value) / 100
+  for (const id of ['music', 'effects']) {
+    const input = $(id)
+    function readout() {
+      input.nextElementSibling.textContent = input.value
+      input.style.setProperty('--fill', input.value + '%')
+    }
+    input.value = Math.round(data[id] * 100)
+    readout()
+    input.oninput = () => {
+      readout()
+      data[id] = Number(input.value) / 100
       audio.mix()
       save()
     }
+  }
 }
 function levels() {
-  modal(
-    'chapters',
-    '<small>Story</small><h2>Chapters</h2><div class="stack">' +
-      chapters
-        .map((c, i) => {
-          const r = data.records[i],
-            locked = i > data.unlocked
-          const progress = data.runs[i]
-            ? 'Resume · ' + saveLabel(data, i) + ' · ' + format(data.runs[i].t)
-            : r
-              ? format(r.time) + ' · ' + r.gold + '/3 medals'
-              : c.location
-          return (
-            '<button class="choice" id="level' +
-            i +
-            '" ' +
-            (locked ? 'disabled' : '') +
-            '><strong>0' +
-            (i + 1) +
-            '</strong><div>' +
-            c.title +
-            '<span>' +
-            progress +
-            '</span></div>' +
-            icon(locked ? 'lock' : 'play') +
-            '</button>'
-          )
-        })
-        .join('') +
-      '</div>',
-  )
+  modal('chapters', chart(data))
   chapters.forEach((_, i) => bind('level' + i, () => intro(i)))
 }
 function locker() {
-  preview = data.skin
-  modal(
-    'locker',
-    '<small>' +
-      sum() +
-      ' / 9 medals</small><h2>Fish locker</h2><div class="stack">' +
-      roster
-        .map(
-          ({ label }, i) =>
-            '<button class="choice" id="skin' +
-            i +
-            '">' +
-            icon('fish') +
-            '<div>' +
-            label +
-            '<span></span></div><span class="badge"></span></button>',
-        )
-        .join('') +
-      button('done', 'Back', 'primary') +
-      '</div>',
-  )
-  const select = (i) => {
+  const total = sum()
+  modal('locker', wardrobe(roster, total))
+  const present = (i) => {
     preview = i
-    if (sum() >= roster[i].at) {
-      data.skin = i
-      document.body.dataset.skin = i
-      save()
-    }
+    const current = roster[i]
+    $('panel').querySelector('.fish-caption').innerHTML =
+      '<small>' +
+      (data.skin === i ? 'Equipped' : 'Preview') +
+      '</small><b>' +
+      current.name +
+      '</b><span>' +
+      current.tag +
+      '</span>'
     roster.forEach((fish, n) => {
       const btn = $('skin' + n),
-        locked = sum() < fish.at
+        locked = total < fish.at
       btn.classList.toggle('selected', n === i)
       btn.setAttribute('aria-pressed', String(n === data.skin))
-      btn.querySelector('div span').textContent = locked ? 'Unlock at ' + fish.at + ' medals' : fish.tag
-      btn.querySelector('.badge').innerHTML = icon(locked ? 'lock' : n === data.skin ? 'check' : 'arrow')
+      btn.querySelector('div span').textContent = locked
+        ? 'Unlock at ' + fish.at + ' medals'
+        : n === data.skin
+          ? 'Equipped'
+          : 'Select fish'
+      btn.querySelector('.badge').innerHTML = icon(locked ? 'lock' : n === data.skin ? 'check' : 'next')
     })
   }
-  select(data.skin)
-  roster.forEach((_, i) => bind('skin' + i, () => select(i)))
+  present(data.skin)
+  roster.forEach((fish, i) => {
+    const id = 'skin' + i
+    // Inspect a fish using a stick or a pointer. Only a confirmed selection
+    // can replace the equipped character or change the title artwork.
+    $(id).onfocus = () => {
+      if (document.body.dataset.nav === 'keys' && preview !== i) present(i)
+    }
+    $(id).onpointermove = (e) => {
+      if (e.pointerType === 'mouse' && canHover.matches && preview !== i) present(i)
+    }
+    bind(id, () => {
+      if (total >= fish.at && data.skin !== i) {
+        data.skin = i
+        document.body.dataset.skin = i
+        equipCover(i)
+        save()
+      }
+      present(i)
+    })
+  })
   bind('done', close)
 }
+let personalBest = false
 function win() {
+  const previous = data.records[g.chapter]
+  personalBest = !previous || g.t < previous.time - 0.005
   finish(data, g)
   save()
   saveBest()
@@ -683,28 +697,9 @@ function end() {
   audio.cut()
   state('end')
   elapsed = 8
-  modal(
-    'results',
-    '<small>' +
-      (final ? 'The end · ' + sum() + '/9 medals' : 'Chapter 0' + (g.chapter + 1) + ' complete') +
-      '</small><h2>' +
-      c.finish +
-      '</h2><p>' +
-      (final ? personalize(c.outro) : 'Next up, ' + chapters[g.chapter + 1].location + '.') +
-      '</p>' +
-      rows([
-        ['Time', format(g.t) + ' / ' + c.par + 's target'],
-        ...(result ? [result] : []),
-        ['Medals', g.tokens.size + ' / 3'],
-        ['Flops', g.jumps + ' jumps · ' + g.falls + ' retries'],
-        ['Broken dishes', '$' + g.damage + ' · On the house'],
-      ]) +
-      '<div class="stack">' +
-      button('next', final ? 'Main menu' : 'Next chapter', 'primary') +
-      button('again', 'Play again') +
-      '</div>',
-    false,
-  )
+  const subtitle = final ? 'The end · ' + sum() + '/9 medals' : 'Chapter 0' + (g.chapter + 1) + ' complete'
+  const line = final ? personalize(c.outro) : 'Next up, ' + chapters[g.chapter + 1].location + '.'
+  modal('results', receipt(g, c, subtitle, line, result, personalBest), false)
   bind('next', () => (final ? home() : intro(g.chapter + 1)))
   bind('again', freshStart)
 }
@@ -782,18 +777,25 @@ function hud() {
   if (g.t > toast) set('callout', '')
   if (g.t > banner) set('message', '')
   set('timer', format(g.t))
-  set('coins', [0, 1, 2].map((i) => (i < g.tokens.size ? '<i class="got"></i>' : '<i></i>')).join(''))
-  $('track').firstElementChild.style.width = clamp((g.s / g.pads.at(-1).s) * 100, 0, 100) + '%'
+  const medalsNow = g.tokens.size
+  if ($('coins').childElementCount !== 3 || $('coins').dataset.total !== String(medalsNow)) {
+    set('coins', coins(medalsNow))
+    $('coins').dataset.total = medalsNow
+    $('coins').setAttribute('aria-label', medalsNow + ' of 3 medals')
+  }
+  const completed = clamp((g.s / g.pads.at(-1).s) * 100, 0, 100)
+  const track = $('track')
+  track.firstElementChild.style.width = completed + '%'
+  const progress = String(Math.floor(completed))
+  if (track.getAttribute('aria-valuenow') !== progress) track.setAttribute('aria-valuenow', progress)
   let tip = ''
-  if (usingPad && g.holding) tip = '<b>Left stick</b> Aim &nbsp; · &nbsp; Release <b>A</b> to jump'
-  else if (usingPad && g.stand < 0 && !g.boosted && !g.respawn)
+  if (g.holding) {
+    if (g.furthest < 3)
+      tip = usingPad ? '<b>Left stick</b> Aim' : touch ? 'Slide to aim' : '<b>A</b> <b>D</b> or drag to aim'
+  } else if (usingPad && g.stand < 0 && !g.boosted && !g.respawn)
     tip = '<b>A</b> Tail flick &nbsp; · &nbsp; <b>Left stick</b> Steer'
   else if (usingPad && g.stand >= 0 && g.furthest < 3)
     tip = 'Hold <b>A</b> to charge &nbsp; · &nbsp; <b>Left stick</b> Aim'
-  else if (g.holding)
-    tip = touch
-      ? 'Slide to aim · <b>Release to flop</b>'
-      : '<b>A</b> <b>D</b> or drag to aim &nbsp; · &nbsp; Release to jump'
   else if (g.stand < 0 && !g.boosted && !g.respawn)
     tip = touch ? '<b>Tap</b> for a tail flick' : '<b>Space</b> Tail flick &nbsp; · &nbsp; <b>WASD</b> Steer'
   else if (g.stand >= 0 && g.furthest < 3)
@@ -811,8 +813,7 @@ function hud() {
     if (hit && !safeBefore) audio.chirp(610, 880, 0.072, 0.024)
     safeBefore = hit
     $('meter').firstElementChild.style.width = q * 100 + '%'
-    $('meter').firstElementChild.style.background = hit ? '#98e1bb' : '#e6ba81'
-    $('range').dataset.guide = hit ? 'good' : pred.threat ? 'danger' : ''
+    $('meter').dataset.guide = $('range').dataset.guide = hit ? 'good' : pred.threat ? 'danger' : ''
     set('range', guidance(g, pred))
   } else safeBefore = false
 }
@@ -823,7 +824,7 @@ function recoverGraphics() {
   if (!graphicsLost) return
   try {
     stage.rebuildLighting()
-    stage.resize(data.quality)
+    fitScreen(true)
     updateRenderInfo()
     redraw = true
     audio.background(document.hidden)
@@ -857,7 +858,7 @@ function input() {
   $('game').addEventListener('webglcontextrestored', recoverGraphics)
   window.addEventListener('resize', () => {
     if (graphicsLost) return
-    stage.resize(data.quality)
+    fitScreen(true)
     redraw = true
     updateRenderInfo()
   })
@@ -870,10 +871,62 @@ function input() {
     if (document.hidden && mode === 'play' && !panel) pause()
     audio.background(graphicsLost || document.hidden)
   })
-  window.addEventListener('pointerdown', () => padActivity(false))
+  const pointerNav = (e) => {
+    padActivity(false)
+    const next = e.pointerType === 'touch' || !canHover.matches ? 'touch' : 'pointer'
+    if (document.body.dataset.nav !== next) document.body.dataset.nav = next
+  }
+  window.addEventListener('pointerdown', pointerNav)
+  window.addEventListener('pointermove', pointerNav)
+  window.addEventListener('pointerover', (e) => {
+    const button = e.target.closest('button:not(:disabled)')
+    if (
+      canHover.matches &&
+      button &&
+      !button.contains(e.relatedTarget) &&
+      e.pointerType === 'mouse' &&
+      !usingPad
+    )
+      audio.sound('paper', 0.09, 1.56)
+  })
   window.addEventListener('keydown', (e) => {
     if (graphicsLost) return
     padActivity(false)
+    document.body.dataset.nav = 'keys'
+    // WebKit can skip native buttons during sequential navigation. Give
+    // the first Tab from the canvas a destination inside the game.
+    if (e.code === 'Tab' && !panel && mode === 'play' && document.activeElement === $('game')) {
+      e.preventDefault()
+      $(e.shiftKey ? 'tips' : 'audio').focus()
+      return
+    }
+    if (
+      e.code === 'Tab' &&
+      !panel &&
+      mode === 'home' &&
+      document.activeElement === document.body &&
+      !e.shiftKey
+    ) {
+      e.preventDefault()
+      $('start').focus()
+      return
+    }
+    if (e.code === 'Tab' && panel) {
+      if (panel === 'photo') $('photo').classList.remove('clean')
+      const container = panel === 'photo' ? $('photo') : $('panel')
+      const controls = [...container.querySelectorAll('button:not(:disabled),input')].filter(
+        (el) => el.getClientRects().length,
+      )
+      if (controls.length) {
+        e.preventDefault()
+        const current = controls.indexOf(document.activeElement),
+          count = controls.length
+        const next =
+          current === -1 ? (e.shiftKey ? count - 1 : 0) : (current + (e.shiftKey ? -1 : 1) + count) % count
+        controls[next].focus()
+      }
+      return
+    }
     if (panel === 'photo') {
       if (
         e.code === 'Tab' ||
@@ -889,13 +942,23 @@ function input() {
       openPhoto()
       return
     }
-    if (
-      ['ArrowUp', 'ArrowDown'].includes(e.code) &&
-      (panel || mode === 'home') &&
-      document.activeElement?.tagName !== 'INPUT'
-    ) {
+    if (['ArrowUp', 'ArrowDown'].includes(e.code) && (panel || mode === 'home')) {
       e.preventDefault()
       navigate(0, e.code === 'ArrowUp' ? -1 : 1)
+      return
+    }
+    if (
+      ['ArrowLeft', 'ArrowRight'].includes(e.code) &&
+      (panel === 'chapters' ||
+        panel === 'locker' ||
+        (panel === 'settings' && document.activeElement?.id === 'quality'))
+    ) {
+      e.preventDefault()
+      navigate(e.code === 'ArrowLeft' ? -1 : 1, 0)
+      return
+    }
+    if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey && document.fullscreenEnabled && !e.altKey) {
+      $('fullscreen').click()
       return
     }
     if (e.code === 'KeyM') {
@@ -907,6 +970,11 @@ function input() {
       return
     }
     if ((e.code === 'Space' || e.code === 'Enter') && document.activeElement?.tagName === 'BUTTON') return
+    if ((e.code === 'Space' || e.code === 'Enter') && panel && document.activeElement?.tagName !== 'INPUT') {
+      e.preventDefault()
+      menuList()[0]?.click()
+      return
+    }
     if (e.code === 'Enter' || e.code === 'Space') {
       e.preventDefault()
       audio.start()
@@ -948,6 +1016,17 @@ function input() {
   canvas.oncontextmenu = (e) => e.preventDefault()
 }
 const pressed = (a, b) => Number(keys.has(a) || keys.has(b))
+// Spend the preset's existing pixel budget on edge detail in the two
+// close-up views. Always return to the player's scale before gameplay.
+let closeup = false
+function fitScreen(force = false) {
+  const emphasize =
+    (panel === 'locker' || mode === 'intro') && (data.quality === 'eco' || data.quality === 'balanced')
+  if (!force && emphasize === closeup) return
+  closeup = emphasize
+  stage.resize(data.quality, false, closeup)
+  redraw = true
+}
 function frame(now) {
   if (graphicsLost) {
     last = now
@@ -955,6 +1034,7 @@ function frame(now) {
     return
   }
   const stick = pad.poll()
+  fitScreen()
   show('fps', data.stats === true && mode === 'play' && !panel)
   if (mode === 'play' && !panel) {
     frames++
@@ -1006,7 +1086,7 @@ function frame(now) {
   }
   if (panel === 'photo') photo.render(redraw)
   else if (
-    (mode !== 'home' || data.skin !== 0 || !cover.naturalWidth || panel === 'locker') &&
+    (mode !== 'home' || cover.hidden || !cover.naturalWidth || panel === 'locker') &&
     (redraw || !panel || mode === 'home' || mode === 'intro' || mode === 'end')
   ) {
     stage.update(
@@ -1036,6 +1116,7 @@ async function boot() {
     $('progress').style.width = value
     $('percent').textContent = value
   })
+  warmMenus()
   stage = await createStage($('game'), data.quality)
   // Warm the shadow, bloom, reconstruction and guide programs before the
   // first click. Yield between draws so the loader can still paint.

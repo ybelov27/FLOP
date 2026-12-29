@@ -8,19 +8,23 @@
       name="description"
       content="A runaway salmon. Three places to cause trouble. Fling Finn from the sushi bar to the sea in a 3D single-player physics game."
     />
-    <meta name="theme-color" content="#062b3a" />
+    <meta name="theme-color" content="#06141c" />
     <link rel="preload" as="image" href="./cover.webp" media="(min-aspect-ratio: 91/100)" />
     <link rel="preload" as="image" href="./cover-phone.webp" media="(max-aspect-ratio: 9/10)" />
     <link rel="icon" href="./fish.svg" />
+    <link rel="preload" as="image" href="./src/ui/finn.webp" fetchpriority="low" />
+    <link rel="preload" as="image" href="./src/ui/gordon.webp" fetchpriority="low" />
+    <link rel="preload" as="image" href="./src/ui/sumi.webp" fetchpriority="low" />
   </head>
   <body>
-    <canvas id="game" aria-label="FLOP! 3D game"></canvas>
+    <canvas id="game" tabindex="-1" aria-label="FLOP! 3D game"></canvas>
     <picture id="cover"
       ><source media="(max-aspect-ratio:9/10)" srcset="./cover-phone.webp" />
       <img fetchpriority="high" src="./cover.webp" alt=""
     /></picture>
     <div id="splash">
       <div class="loader">
+        <div class="mark loading-mark" aria-hidden="true"></div>
         <div id="loadLabel"><b id="status" role="status">Loading</b><b id="percent"></b></div>
         <div class="progress"><i id="progress"></i></div>
         <button id="reload" hidden>Reload game</button>
@@ -29,12 +33,20 @@
     <div id="interface" hidden>
       <div id="scrim"></div>
       <div id="tools">
+        <button id="collection" title="Medals collected"></button>
         <button id="audio" class="round" aria-label="Sound" title="Sound (M)"></button>
 
+        <button
+          id="fullscreen"
+          class="round"
+          aria-label="Enter fullscreen"
+          title="Fullscreen (F)"
+          hidden
+        ></button>
         <button id="pause" class="round" aria-label="Pause" title="Pause (Esc)"></button>
       </div>
       <section id="home" hidden>
-        <h1 aria-label="FLOP — Fish to Go"><span>FLOP</span><small>FISH TO GO</small></h1>
+        <h1 aria-label="FLOP — Fish to Go"><span class="mark"></span><small>Fish to go</small></h1>
         <nav id="mainmenu" aria-label="Main menu">
           <button id="start">New game</button>
           <button id="chapters">Chapter select</button>
@@ -43,20 +55,36 @@
         </nav>
       </section>
       <button id="help" class="textbtn">Controls</button>
-      <div id="collection"></div>
+      <div id="prompts" aria-hidden="true">
+        <span class="keyboard"><kbd>↑</kbd><kbd>↓</kbd> Navigate</span>
+        <span class="keyboard"><kbd class="confirm"></kbd> Select</span>
+        <span class="pad"><i class="dpad"></i> Navigate</span>
+        <span class="pad"><kbd>A</kbd> Select</span>
+      </div>
       <section id="hud" hidden>
         <div class="stamp">
-          <small id="zone"></small><b id="chapter"></b>
-          <div id="track"><i></i></div>
+          <span id="zone" role="img"></span>
+          <div class="route">
+            <b id="chapter"></b>
+            <div
+              id="track"
+              role="progressbar"
+              aria-label="Chapter progress"
+              aria-valuemin="0"
+              aria-valuemax="100"
+            >
+              <i></i>
+            </div>
+          </div>
         </div>
         <div id="score">
-          <span id="timer"></span>
-          <div id="coins"></div>
+          <div class="clock"><i></i><span id="timer" role="timer" aria-label="Elapsed time"></span></div>
+          <div id="coins" role="img"></div>
           <span id="ghostTimer" hidden></span>
         </div>
         <div id="fps" hidden></div>
         <div id="callout" aria-live="polite"></div>
-        <div id="message"></div>
+        <div id="message" aria-live="polite"></div>
         <div id="meter"><i></i></div>
         <div id="range"></div>
         <div id="tutorial"></div>
@@ -68,6 +96,7 @@
       </section>
       <section id="photo" hidden aria-label="Photo mode">
         <small>Photo mode</small>
+        <div class="viewfinder" aria-hidden="true"></div>
         <button class="round" id="photoExit" aria-label="Exit photo mode"></button>
         <div id="photoBar">
           <button class="round" id="photoMinus" aria-label="Zoom out">−</button>
@@ -79,7 +108,7 @@
         <span id="photoHint">Drag to orbit</span>
       </section>
       <section id="overlay" hidden>
-        <div id="panel" role="dialog" aria-modal="true" aria-label="Game menu"></div>
+        <div id="panel" role="dialog" aria-modal="true" aria-labelledby="menuTitle" tabindex="-1"></div>
       </section>
     </div>
     <script type="module" src="/src/main.js"></script>

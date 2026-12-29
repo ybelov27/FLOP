@@ -71,9 +71,9 @@ export function createPhoto({ draw, leave, click }) {
     dirty = true
   }
   function act(id, fn) {
-    byId(id).onclick = () => {
+    byId(id).onclick = (e) => {
       fn()
-      byId(id).blur()
+      if (e.detail) byId(id).blur()
     }
   }
   act('photoExit', close)

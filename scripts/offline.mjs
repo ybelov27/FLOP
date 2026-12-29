@@ -9,6 +9,17 @@ const { output } = await build({
   configFile: false,
   base: './',
   mode: 'offline',
+  // A preload link makes Vite emit a standalone file even when CSS also
+  // requests it. Remove those hints before Vite decides which art to inline.
+  plugins: [
+    {
+      name: 'single-file-images',
+      transformIndexHtml: {
+        order: 'pre',
+        handler: (html) => html.replace(/<link[^>]*rel="preload"[^>]*>/g, ''),
+      },
+    },
+  ],
   logLevel: 'error',
   define: { __FLOP_PACKS__: 'null' },
   build: { write: false, assetsInlineLimit: 1024 * 1024, copyPublicDir: false },
@@ -17,11 +28,17 @@ const chunks = output.filter((part) => part.type === 'chunk')
 assert.equal(chunks.length, 1)
 const js = chunks[0].code
 const css = output.find((part) => part.fileName.endsWith('.css')).source
+assert(!/url\((?!['"]?data:)/i.test(css), 'Offline game references external styles or images')
+assert.deepEqual(
+  output
+    .filter((file) => file.type === 'asset' && !/\.(?:css|html)$/.test(file.fileName))
+    .map((file) => file.fileName),
+  [],
+)
 let html = output.find((part) => part.fileName === 'index.html').source
 const data = async (path, mime) =>
   'data:' + mime + ';base64,' + (await readFile('public/' + path)).toString('base64')
 html = html
-  .replace(/<link[^>]*rel="preload"[^>]*>/g, '')
   .replace(/<script type="module"[^>]*><\/script>/g, '')
   .replace(/<link rel="stylesheet"[^>]*>/, () => '<style>' + css + '</style>')
   .replaceAll('./cover-phone.webp', await data('cover-phone.webp', 'image/webp'))

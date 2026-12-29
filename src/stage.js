@@ -146,7 +146,7 @@ export async function createStage(canvas, quality) {
   function update(g, t, dt, mode, modeTime, skin, reduced, replay = null) {
     const title = mode === 'home' || mode === 'intro' || mode === 'locker',
       movie = mode === 'movie' || mode === 'end'
-    const portrait = camera.aspect < 0.9,
+    const portrait = camera.aspect <= 0.9,
       ratio = camera.aspect
     const spring = 1 - Math.exp(-dt * 8)
     const motion = reduced ? 0 : 1
@@ -202,7 +202,7 @@ export async function createStage(canvas, quality) {
       offsetX = portrait ? 0 : -0.193
       offsetY = portrait ? (intro || locker ? 0.23 : 0.011) : -0.012
       if (locker) {
-        offsetX = portrait ? 0 : -0.201
+        offsetX = portrait ? 0 : -0.21
         offsetY = portrait ? 0.214 : 0
         fov = portrait
           ? (2 * Math.atan(1.54 / ratio / 3.6) * 180) / PI

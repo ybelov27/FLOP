@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 
 const browser = process.argv.includes('--webkit') ? 'webkit' : 'chrome'
-const tests = ['browser', 'touch', 'continue', 'photo', 'audio']
+const tests = ['menus', 'browser', 'touch', 'continue', 'photo', 'audio']
 if (browser === 'chrome') tests.push('delivery', 'recovery')
 const server = await preview({
   configFile: false,

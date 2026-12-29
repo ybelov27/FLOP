@@ -18,11 +18,13 @@
     "verify": "npm test && npm run build && node scripts/verify.mjs",
     "verify:webkit": "npm test && npm run build && node scripts/verify.mjs --webkit",
     "offline": "node scripts/offline.mjs",
-    "test:offline": "node tests/browser.mjs --offline"
+    "test:offline": "node tests/browser.mjs --offline",
+    "test:menus": "node tests/menus.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^6.0.0",
     "@fontsource/anton": "^6.0.1",
+    "@fontsource/barlow-condensed": "^6.0.1",
     "three": "0.180.0"
   },
   "devDependencies": {
