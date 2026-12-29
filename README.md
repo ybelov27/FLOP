@@ -26,10 +26,13 @@ Hold to charge. Power rises and falls, so you can wait for another chance. Relea
 | Pause | Escape or P | Pause icon | Start |
 | Photo mode | V | Pause → Photo mode | Pause → Photo mode |
 
+Use the arrow keys or D-pad to move through menus. Press **Enter** or **A** to choose and **Escape** or **B** to go back. In Settings, left and right change the rendering preset or adjust a volume slider. Press **F** for fullscreen where the browser supports it.
+
 Aim assist starts on for touch and can be changed in **Settings**. It follows moving rafts while you charge. You still choose the takeoff time and can aim off-centre to dodge the cleaver.
 
 * **Save stations.** Land in a sink to set a checkpoint. Use Continue to return there. Checkpoints, medals, settings and ghosts live in the current browser profile. Closing a private window or clearing site data can erase them.
-* **Fish locker.** Collect three different medals to unlock Gordon the goldfish and all nine for Sumi the koi. They share Finn’s jump physics.
+* **Fish locker.** Collect three different medals to unlock Gordon the goldfish and all nine for Sumi the koi. Move the pointer or use the arrow keys to preview any fish. Click, tap or press Enter to equip an unlocked one. Each has its own title artwork and shares Finn’s jump physics.
+* **Chapter select.** Check each location for a saved checkpoint, best time and collected medals. Finish a chapter to open the next one. Your receipt marks a new personal best.
 * **Ghost races.** Finish a chapter in one session to record a rival. Choose Race ghost on the chapter screen and try to beat it. The fastest complete run under six minutes is kept for each chapter. A run resumed from a browser save can earn medals but cannot produce a complete recording.
 * **Photo mode.** Freeze a jump, drag to orbit, and scroll or pinch to zoom. Save photo exports a PNG without controls. Use H to hide controls, V or Escape to return to pause, and M in play to mute.
 
@@ -44,7 +47,7 @@ WebGL 2 is required. Start with **Cinematic** on a desktop or **Balanced** on a 
 | Balanced | Up to 77% linear resolution, up to 2× MSAA, FSR 1 spatial upscaling |
 | Performance | Up to 59% linear resolution and FSR 1 spatial upscaling |
 
-The [renderer](src/light.js) uses PBR materials, HDR sky lighting, PCF soft shadows, depth-based contact shading, reflective water, fog, depth of field and ACES filmic tone mapping. [EASU and RCAS](src/upscale.js) reconstruct and sharpen reduced-resolution frames. The interface stays at browser resolution. All gameplay frames are rendered locally. The game uses no vendor-specific frame generation or ray tracing. Browsers without floating-point color targets use a simpler direct rendering path.
+The [renderer](src/light.js) uses PBR materials, HDR sky lighting, PCF soft shadows, depth-based contact shading, reflective water, fog, depth of field and ACES filmic tone mapping. [EASU and RCAS](src/upscale.js) reconstruct and sharpen reduced-resolution frames. The interface stays at browser resolution. In the locker and chapter introductions, Balanced and Performance can draw close-ups at a higher scale within their existing pixel budgets. Play returns to the selected preset. All gameplay frames are rendered locally. The game uses no vendor-specific frame generation or ray tracing. Browsers without floating-point color targets use a simpler direct rendering path.
 
 Music and sound effects have separate levels. The original score, three ambient loops and fourteen effects were made with OpenAI Sound and mixed for the game. Web Audio starts on interaction.
 
@@ -71,8 +74,8 @@ For a self-contained copy, run `npm run offline` and open `outputs/FLOP.html` in
 ## Verification
 
 * `npm test` runs the simulation, save, ghost and controller tests.
-* `npm run verify` builds the game, serves it on loopback and runs the Chrome suites. Install Google Chrome first. Coverage includes all 41 platform jumps by pointer and touch, both unlocks, a complete ghost race, reopening the save, photo downloads, audio, damaged downloads and an induced WebGL reset.
-* `npx playwright-core install webkit` followed by `npm run verify:webkit` runs the desktop, tap, save, photo and audio suites in Playwright WebKit. The Chromium suite also exercises swipe cancellation and midair touch input.
+* `npm run verify` builds the game, serves it on loopback and runs the Chrome suites. Install Google Chrome first. Coverage includes keyboard focus and touch defaults, decoded menu artwork, all 41 platform jumps by pointer and touch, both unlocks, a complete ghost race, reopening the save, photo downloads, audio, damaged downloads and an induced WebGL reset.
+* `npx playwright-core install webkit` followed by `npm run verify:webkit` runs the menu, desktop, tap, save, photo and audio suites in Playwright WebKit. The Chromium suite also exercises swipe cancellation and midair touch input.
 * `npm run test:offline` plays the generated HTML with network access disabled.
 
 Tests use isolated browser profiles and a controlled animation clock. The campaign pilot controls the same buttons, aim and release inputs used in play. Touch tests use mobile browser emulation. The controller tests use simulated gamepads.
@@ -81,4 +84,4 @@ Tests use isolated browser profiles and a controlled animation clock. The campai
 
 The original [Blender sources](art/) include Finn, Gordon, Sumi, the chef, a gull, props, environment modules and the Cycles title scene. [Art credits](art/README.md#art-credits) list Poly Haven’s CC0 skies and wood surface.
 
-The distribution includes license notices for [Three.js](public/licenses/Three.txt), [AMD FidelityFX Super Resolution](public/licenses/FSR.txt), [meshoptimizer](public/licenses/Meshoptimizer.txt), [Anton](public/licenses/Anton.txt) and [Manrope](public/licenses/Manrope.txt).
+The distribution includes license notices for [Three.js](public/licenses/Three.txt), [AMD FidelityFX Super Resolution](public/licenses/FSR.txt), [meshoptimizer](public/licenses/Meshoptimizer.txt), [Anton](public/licenses/Anton.txt), [Barlow Condensed](public/licenses/Barlow-Condensed.txt) and [Manrope](public/licenses/Manrope.txt).
