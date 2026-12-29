@@ -1,7 +1,7 @@
 // Browser touchscreen events in a clean, phone-sized profile. The browser
 // exposes only the animation clock. No save state or unlocks are injected.
 import assert from 'node:assert/strict'
-import {launch, isWebkit} from './engine.js'
+import { launch, isWebkit } from './engine.js'
 import { game, hold, tick, leadAngle, predict, release, px } from '../src/sim.js'
 
 const url = process.argv[2] || 'http://localhost:4173/'
@@ -47,7 +47,7 @@ function plan(chapter) {
   return shots
 }
 
-const browser=await launch()
+const browser = await launch()
 try {
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
@@ -81,7 +81,7 @@ try {
       }
     }
   })
-  const session = isWebkit?null:await page.context().newCDPSession(page)
+  const session = isWebkit ? null : await page.context().newCDPSession(page)
   const touch = (type, x = 195) =>
     session.send('Input.dispatchTouchEvent', {
       type,
@@ -126,10 +126,10 @@ try {
     if (!chapter && isWebkit) {
       // Playwright exposes taps on WebKit. Advance the animation clock
       // between native touch-down and touch-up for a timed hold.
-      await page.evaluate(()=>{
-        document.getElementById('game').addEventListener('pointerdown',e=>{
+      await page.evaluate(() => {
+        document.getElementById('game').addEventListener('pointerdown', (e) => {
           window.advance(window.heldFrames)
-          window.pointerKind=e.pointerType
+          window.pointerKind = e.pointerType
         })
       })
     }
@@ -158,16 +158,16 @@ try {
     }
     for (const [i, shot] of plan(chapter).entries()) {
       if (shot.wait) await step(shot.wait)
-      if(isWebkit){
-        await page.evaluate(n=>window.heldFrames=n,shot.duration)
-        await page.touchscreen.tap(195,450)
-        assert.equal(await page.evaluate(()=>window.pointerKind),'touch')
-      }else{
+      if (isWebkit) {
+        await page.evaluate((n) => (window.heldFrames = n), shot.duration)
+        await page.touchscreen.tap(195, 450)
+        assert.equal(await page.evaluate(() => window.pointerKind), 'touch')
+      } else {
         await touch('touchStart')
         await step(shot.duration)
       }
       assert.equal(await page.textContent('#range'), 'Release', 'Bad aim at ' + chapter + '/' + i)
-      if(!isWebkit)await touch('touchEnd')
+      if (!isWebkit) await touch('touchEnd')
       await step(shot.flight)
       jumps++
     }

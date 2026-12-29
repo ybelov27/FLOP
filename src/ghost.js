@@ -1,4 +1,4 @@
-import {restingYaw, targetYaw,flightRoll} from './pose.js'
+import { restingYaw, targetYaw, flightRoll } from './pose.js'
 import { power, step } from './sim.js'
 
 // One key every 10 physics ticks (12 Hz), plus exact takeoff, impact and
@@ -44,7 +44,8 @@ export function createTape(skin = 0) {
       return
     }
     if (previous && !delta) return
-    if (!previous && tick === 1) append([0, 0, quantize(g.pads[0].y), 0, quantize(restingYaw), 0, quantize(side)])
+    if (!previous && tick === 1)
+      append([0, 0, quantize(g.pads[0].y), 0, quantize(restingYaw), 0, quantize(side)])
 
     const cut = g.respawn > 0 || g.falls !== falls
     falls = g.falls
@@ -66,8 +67,7 @@ export function createTape(skin = 0) {
       const pitch = flying ? Math.atan2(g.vy, Math.hypot(g.vs, g.vx) + 3) * 0.84 : 0
       const spin = Math.max(0, 1 - (g.t - flick) / 0.43)
       const roll =
-        (flying ? flightRoll(g, skin) : side - 0.87 * power(g)) +
-        Math.PI * 2 * spin * spin * (3 - 2 * spin)
+        (flying ? flightRoll(g, skin) : side - 0.87 * power(g)) + Math.PI * 2 * spin * spin * (3 - 2 * spin)
       previous = [
         tick,
         quantize(g.x),

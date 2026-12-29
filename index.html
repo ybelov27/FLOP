@@ -1,67 +1,87 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
-<title>FLOP — Fish to Go</title>
-<meta name="description" content="A runaway salmon. Three places to cause trouble. Fling Finn from the sushi bar to the sea in a 3D single-player physics game.">
-<meta name="theme-color" content="#062b3a">
-<link rel="preload" as="image" href="./cover.webp" media="(min-aspect-ratio: 91/100)">
-<link rel="preload" as="image" href="./cover-phone.webp" media="(max-aspect-ratio: 9/10)">
-<link rel="icon" href="./fish.svg">
-</head>
-<body>
-<canvas id="game" aria-label="FLOP! 3D game"></canvas>
-<picture id="cover"><source media="(max-aspect-ratio:9/10)" srcset="./cover-phone.webp"><img fetchpriority="high" src="./cover.webp" alt=""></picture>
-<div id="splash">
-  <div class="loader">
-    <div id="loadLabel"><b id="status" role="status">Loading</b><b id="percent"></b></div>
-    <div class="progress"><i id="progress"></i></div>
-    <button id="reload" hidden>Reload game</button>
-  </div>
-</div>
-<div id="interface" hidden>
-  <div id="scrim"></div>
-  <div id="tools">
-    <button id="audio" class="round" aria-label="Sound" title="Sound (M)"></button>
-
-    <button id="pause" class="round" aria-label="Pause" title="Pause (Esc)"></button>
-  </div>
-  <section id="home" hidden>
-    <h1 aria-label="FLOP — Fish to Go"><span>FLOP</span><small>FISH TO GO</small></h1>
-    <nav id="mainmenu" aria-label="Main menu">
-      <button id="start">New game</button>
-      <button id="chapters">Chapter select</button>
-      <button id="wardrobe">Fish locker</button>
-      <button id="options">Settings</button>
-    </nav>
-  </section>
-  <button id="help" class="textbtn">Controls</button>
-  <div id="collection"></div>
-  <section id="hud" hidden>
-    <div class="stamp"><small id="zone"></small><b id="chapter"></b><div id="track"><i></i></div></div>
-    <div id="score"><span id="timer"></span><div id="coins"></div><span id="ghostTimer" hidden></span></div>
-    <div id="fps" hidden></div><div id="callout" aria-live="polite"></div>
-    <div id="message"></div>
-    <div id="meter"><i></i></div><div id="range"></div>
-    <div id="tutorial"></div>
-    <button id="reset" class="round" aria-label="Retry checkpoint" title="Retry checkpoint (R)"></button>
-    <button id="tips" class="round" aria-label="How to play" title="How to play"></button>
-  </section>
-  <section id="movie" hidden><span id="caption"></span><button id="skip" class="textbtn">Skip</button></section>
-  <section id="photo" hidden aria-label="Photo mode">
-    <small>Photo mode</small>
-    <button class="round" id="photoExit" aria-label="Exit photo mode"></button>
-    <div id="photoBar">
-      <button class="round" id="photoMinus" aria-label="Zoom out">−</button>
-      <button class="round" id="photoPlus" aria-label="Zoom in">+</button>
-      <button class="primary" id="photoSave">Save photo</button>
-      <button class="round" id="photoClean" aria-label="Hide controls"></button>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1" />
+    <title>FLOP — Fish to Go</title>
+    <meta
+      name="description"
+      content="A runaway salmon. Three places to cause trouble. Fling Finn from the sushi bar to the sea in a 3D single-player physics game."
+    />
+    <meta name="theme-color" content="#062b3a" />
+    <link rel="preload" as="image" href="./cover.webp" media="(min-aspect-ratio: 91/100)" />
+    <link rel="preload" as="image" href="./cover-phone.webp" media="(max-aspect-ratio: 9/10)" />
+    <link rel="icon" href="./fish.svg" />
+  </head>
+  <body>
+    <canvas id="game" aria-label="FLOP! 3D game"></canvas>
+    <picture id="cover"
+      ><source media="(max-aspect-ratio:9/10)" srcset="./cover-phone.webp" />
+      <img fetchpriority="high" src="./cover.webp" alt=""
+    /></picture>
+    <div id="splash">
+      <div class="loader">
+        <div id="loadLabel"><b id="status" role="status">Loading</b><b id="percent"></b></div>
+        <div class="progress"><i id="progress"></i></div>
+        <button id="reload" hidden>Reload game</button>
+      </div>
     </div>
-    <div id="photoStatus" role="status"></div>
-    <span id="photoHint">Drag to orbit</span>
-  </section>
-  <section id="overlay" hidden><div id="panel" role="dialog" aria-modal="true" aria-label="Game menu"></div></section>
-</div>
-<script type="module" src="/src/main.js"></script>
-</body></html>
+    <div id="interface" hidden>
+      <div id="scrim"></div>
+      <div id="tools">
+        <button id="audio" class="round" aria-label="Sound" title="Sound (M)"></button>
+
+        <button id="pause" class="round" aria-label="Pause" title="Pause (Esc)"></button>
+      </div>
+      <section id="home" hidden>
+        <h1 aria-label="FLOP — Fish to Go"><span>FLOP</span><small>FISH TO GO</small></h1>
+        <nav id="mainmenu" aria-label="Main menu">
+          <button id="start">New game</button>
+          <button id="chapters">Chapter select</button>
+          <button id="wardrobe">Fish locker</button>
+          <button id="options">Settings</button>
+        </nav>
+      </section>
+      <button id="help" class="textbtn">Controls</button>
+      <div id="collection"></div>
+      <section id="hud" hidden>
+        <div class="stamp">
+          <small id="zone"></small><b id="chapter"></b>
+          <div id="track"><i></i></div>
+        </div>
+        <div id="score">
+          <span id="timer"></span>
+          <div id="coins"></div>
+          <span id="ghostTimer" hidden></span>
+        </div>
+        <div id="fps" hidden></div>
+        <div id="callout" aria-live="polite"></div>
+        <div id="message"></div>
+        <div id="meter"><i></i></div>
+        <div id="range"></div>
+        <div id="tutorial"></div>
+        <button id="reset" class="round" aria-label="Retry checkpoint" title="Retry checkpoint (R)"></button>
+        <button id="tips" class="round" aria-label="How to play" title="How to play"></button>
+      </section>
+      <section id="movie" hidden>
+        <span id="caption"></span><button id="skip" class="textbtn">Skip</button>
+      </section>
+      <section id="photo" hidden aria-label="Photo mode">
+        <small>Photo mode</small>
+        <button class="round" id="photoExit" aria-label="Exit photo mode"></button>
+        <div id="photoBar">
+          <button class="round" id="photoMinus" aria-label="Zoom out">−</button>
+          <button class="round" id="photoPlus" aria-label="Zoom in">+</button>
+          <button class="primary" id="photoSave">Save photo</button>
+          <button class="round" id="photoClean" aria-label="Hide controls"></button>
+        </div>
+        <div id="photoStatus" role="status"></div>
+        <span id="photoHint">Drag to orbit</span>
+      </section>
+      <section id="overlay" hidden>
+        <div id="panel" role="dialog" aria-modal="true" aria-label="Game menu"></div>
+      </section>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

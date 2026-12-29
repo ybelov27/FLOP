@@ -1,4 +1,4 @@
-import {resource} from './resource.js'
+import { resource } from './resource.js'
 // The music and room tones have crossfades baked into the MP3s. Keep each
 // loop on the Web Audio clock so a busy frame never delays a repeat.
 const locations = ['kitchen', 'market', 'pier']

@@ -1,13 +1,13 @@
 // Run with `node tests/audio.mjs`. The browser gets all files from disk, and
 // mixes into an OfflineAudioContext without using the speakers or microphone.
 import assert from 'node:assert/strict'
-import {launch} from './engine.js'
+import { launch } from './engine.js'
 import { readdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 
 const library = new URL('../public/audio/', import.meta.url)
 const files = (await readdir(library)).filter((name) => name.endsWith('.mp3'))
-const browser=await launch()
+const browser = await launch()
 try {
   const page = await browser.newPage()
   const errors = []
@@ -16,9 +16,9 @@ try {
     const pathname = new URL(route.request().url()).pathname
     if (pathname === '/')
       return route.fulfill({ contentType: 'text/html', body: '<title>Sound test</title>' })
-    if (pathname === '/audio.js'||pathname === '/resource.js') {
+    if (pathname === '/audio.js' || pathname === '/resource.js') {
       return route.fulfill({
-        path: fileURLToPath(new URL('../src'+pathname, import.meta.url)),
+        path: fileURLToPath(new URL('../src' + pathname, import.meta.url)),
         contentType: 'text/javascript',
       })
     }

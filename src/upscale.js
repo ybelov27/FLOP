@@ -6,7 +6,7 @@
 import * as T from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 
-const common=`
+const common = `
 varying vec2 v;
 uniform sampler2D inputMap;
 uniform vec2 dimensions;
@@ -15,7 +15,9 @@ vec3 tap(vec2 ip){
 }
 float Y(vec3 c){return dot(c,vec3(.5,1.,.5));}
 `
-const easu=common+`
+const easu =
+  common +
+  `
 void edge(inout vec2 direction,inout float edgeLength,float weight,
           vec3 above,vec3 left,vec3 center,vec3 right,vec3 below){
   vec2 hi=vec2(Y(right),Y(below));
@@ -61,7 +63,9 @@ void main(){
   vec3 mx=max(max(c[3],c[4]),max(c[7],c[8]));
   gl_FragColor=vec4(clamp(sum/max(weights,.00001),mn,mx),1.);
 }`
-const rcas=common+`
+const rcas =
+  common +
+  `
 uniform float sharp;
 void main(){
   vec2 ip=floor(v*dimensions);
@@ -75,32 +79,40 @@ void main(){
   vec3 color=(mid+lobe*(n+s+e+w))/(1.+4.*lobe);
   gl_FragColor=vec4(color,1.);
 }`
-function pass(fragmentShader){
-  return new FullScreenQuad(new T.ShaderMaterial({
-    toneMapped:false,depthWrite:false,depthTest:false,
-    uniforms:{dimensions:{value:new T.Vector2()},inputMap:{value:null},sharp:{value:.5}},
-    vertexShader:'varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader
-  }))
+function pass(fragmentShader) {
+  return new FullScreenQuad(
+    new T.ShaderMaterial({
+      toneMapped: false,
+      depthWrite: false,
+      depthTest: false,
+      uniforms: { dimensions: { value: new T.Vector2() }, inputMap: { value: null }, sharp: { value: 0.5 } },
+      vertexShader: 'varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
+      fragmentShader,
+    }),
+  )
 }
 
-export function reconstruction(renderer){
-  const encoded=new T.WebGLRenderTarget(1,1,{depthBuffer:false})
-  const full=new T.WebGLRenderTarget(1,1,{depthBuffer:false})
-  const scale=pass(easu),sharpen=pass(rcas)
-  function resize(width,height,outWidth,outHeight){
-    encoded.setSize(width,height);full.setSize(outWidth,outHeight)
+export function reconstruction(renderer) {
+  const encoded = new T.WebGLRenderTarget(1, 1, { depthBuffer: false })
+  const full = new T.WebGLRenderTarget(1, 1, { depthBuffer: false })
+  const scale = pass(easu),
+    sharpen = pass(rcas)
+  function resize(width, height, outWidth, outHeight) {
+    encoded.setSize(width, height)
+    full.setSize(outWidth, outHeight)
   }
-  function draw(quad,src,dest){
-    const u=quad.material.uniforms
-    u.inputMap.value=src.texture;u.dimensions.value.set(src.width,src.height)
+  function draw(quad, src, dest) {
+    const u = quad.material.uniforms
+    u.inputMap.value = src.texture
+    u.dimensions.value.set(src.width, src.height)
     renderer.setRenderTarget(dest)
     quad.render(renderer)
   }
-  function resolve(){
-    const upscale=encoded.width<full.width
-    if(upscale)draw(scale,encoded,full)
-    sharpen.material.uniforms.sharp.value=upscale?.58:.32
-    draw(sharpen,upscale?full:encoded,null)
+  function resolve() {
+    const upscale = encoded.width < full.width
+    if (upscale) draw(scale, encoded, full)
+    sharpen.material.uniforms.sharp.value = upscale ? 0.58 : 0.32
+    draw(sharpen, upscale ? full : encoded, null)
   }
-  return {resize,encoded,resolve}
+  return { resize, encoded, resolve }
 }
