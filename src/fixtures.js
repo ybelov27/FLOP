@@ -1,3 +1,4 @@
+import {addSupport} from './supports.js'
 import {loadAsset} from './assets.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -144,6 +145,7 @@ export function deck(group,g){
   }
   for(const p of g.pads){
     const root=p.event==='end'&&g.chapter!==2?transport(g.chapter,p):platform(p.kind,p.w,p.d)
+    addSupport(root,p,g.chapter)
     group.add(root);root.position.set(p.x,p.y,-p.s)
     pieces.push(root)
     if(p.event==='move')animate.push((g)=>root.position.x=px(p,g.t))

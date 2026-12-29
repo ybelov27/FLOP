@@ -58,7 +58,7 @@ export function lens(canvas) {
         vec2 near=smoothstep(vec2(.008),vec2(.088),delta)*(1.-smoothstep(vec2(.11),vec2(.51),delta));
         occ+=dot(near,vec2(1.))*smoothstep(.003,.065,delta.x+delta.y);
       }
-      return 1.-.047*occ;
+      return 1.-.047*occ*(1.-smoothstep(8.,21.,z));
     }
     // March view-space samples through the actual shadow map. Camera-space
     // coordinates keep the light shafts registered to moving geometry.
@@ -72,9 +72,10 @@ export function lens(canvas) {
       float visibility=0.;
       for(int i=0;i<15;i++){
         vec3 samplePos=origin+segment*((float(i)+jitter)/15.);
-        if(max(abs(samplePos.x-.5),abs(samplePos.y-.5))<.5){
+        float extent=max(abs(samplePos.x-.5),abs(samplePos.y-.5));
+        if(extent<.5){
           float depthToSun=unpackRGBAToDepth(texture2D(lightDepth,samplePos.xy));
-          visibility+=step(samplePos.z,depthToSun);
+          visibility+=step(samplePos.z,depthToSun)*(1.-smoothstep(.42,.50,extent));
         }
       }
       return visibility*(lengthToLight/15.);
@@ -87,12 +88,15 @@ export function lens(canvas) {
         float coc=focus>6.?smoothstep(13.,42.,dist)*blur:smoothstep(.18,.86,abs(1.-focus/dist))*blur;
         if(coc>.04){
           vec3 avg=col;
-          vec2 dir=vec2(1.,0.);
-          for(int n=1;n<=18;n++){
+          float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+          vec2 dir=vec2(cos(noise*6.28318),sin(noise*6.28318));
+          // Close-up lenses bid for more samples than the very slight game blur.
+          int count=focus<6.?32:12;
+          for(int n=1;n<=count;n++){
             dir=mat2(-.73737,.67549,-.67549,-.73737)*dir;
-            avg+=texture2D(frame,v+dir*sqrt(float(n)/18.)*pixel*coc).rgb;
+            avg+=texture2D(frame,v+dir*sqrt(float(n)/float(count))*pixel*coc).rgb;
           }
-          col=avg/19.;
+          col=avg/float(count+1);
         }
       }
       vec2 p=v*2.-1.;
@@ -163,7 +167,7 @@ export function lens(canvas) {
   function resize(q=quality){
     quality=q
     maxQuality=q==='native'||q==='high'
-    const w=innerWidth,h=innerHeight
+    const w=Math.max(innerWidth,1),h=Math.max(innerHeight,1)
     camera.aspect=w/h;camera.updateProjectionMatrix()
     const limit=q==='native'?8294400:q==='high'?4400000:q==='balanced'?2800000:1400000
     const pixelRatio=Math.min(devicePixelRatio,Math.sqrt(limit/(w*h)))
@@ -262,6 +266,17 @@ export function ocean(sunset){
   surface.material.uniforms.size.value=12
   surface.material.fragmentShader=surface.material.fragmentShader
     .replace('float rf0 = 0.3;', 'float rf0 = .21;')
+    // Soften the edge of the light frustum and let sky scatter reach the
+    // water under the piers. Without this, distant shadows end in a hard line.
+    .replace('vec3 albedo = mix(', `float sunMask=1.;
+      #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+        vec4 projected=vDirectionalShadowCoord[0];
+        vec2 bounds=abs(projected.xy/projected.w-.5);
+        float sampleWeight=.59*(1.-smoothstep(.35,.49,max(bounds.x,bounds.y)));
+        sunMask=mix(1.,getShadowMask(),sampleWeight);
+      #endif
+      vec3 albedo = mix(`)
+    .replace('scatter ) * getShadowMask()', 'scatter ) * sunMask')
     .replace('vec3( 0.1 ) + reflectionSample * 0.9','vec3(.014,.04,.044) + reflectionSample * 1.3')
     .replace('diffuseLight * 0.3','diffuseLight * 0.06')
     .replace('100.0, 2.0, 0.5','280.0, 5.0, 0.5')
