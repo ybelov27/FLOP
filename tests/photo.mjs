@@ -1,10 +1,10 @@
 // Verify that photo mode freezes the actual game and exports a full-size PNG.
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {chromium} from 'playwright-core'
+import {launch} from './engine.js'
 
 const url=process.argv[2]||'http://localhost:4173/'
-const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']})
+const browser=await launch()
 try{
   for(const phone of [false,true]){
     const page=await browser.newPage({viewport:phone?{width:390,height:844}:{width:1200,height:720},hasTouch:phone})

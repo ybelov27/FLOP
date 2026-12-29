@@ -14,7 +14,9 @@
     "test:audio": "node tests/audio.mjs",
     "test:touch": "node tests/touch.mjs",
     "test:recovery": "node tests/recovery.mjs",
-    "test:delivery": "node tests/delivery.mjs"
+    "test:delivery": "node tests/delivery.mjs",
+    "verify": "npm test && npm run build && node scripts/verify.mjs",
+    "verify:webkit": "npm test && npm run build && node scripts/verify.mjs --webkit"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^6.0.0",

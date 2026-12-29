@@ -1,13 +1,13 @@
-// Run with `node tests/audio.mjs`. Chromium gets all files from disk, and
+// Run with `node tests/audio.mjs`. The browser gets all files from disk, and
 // mixes into an OfflineAudioContext without using the speakers or microphone.
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright-core'
+import {launch} from './engine.js'
 import { readdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 
 const library = new URL('../public/audio/', import.meta.url)
 const files = (await readdir(library)).filter((name) => name.endsWith('.mp3'))
-const browser = await chromium.launch({ channel: 'chrome', headless: true })
+const browser=await launch()
 try {
   const page = await browser.newPage()
   const errors = []

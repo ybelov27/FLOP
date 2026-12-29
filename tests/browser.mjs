@@ -1,10 +1,10 @@
-// Run against a served production build, using the installed Chrome.
+// Run against a served production build, using Chrome or WebKit.
 // Drive only DOM controls and clock. No game-state hooks or test modes.
 import assert from 'node:assert/strict'
-import {chromium} from 'playwright-core'
+import {launch} from './engine.js'
 import {plan} from './pilot.js'
 const url=process.argv[2]||'http://localhost:4173/'
-const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']})
+const browser=await launch()
 try{
   const page=await browser.newPage({viewport:{width:780,height:440},deviceScaleFactor:.7})
   const errors=[]

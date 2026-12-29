@@ -23,9 +23,10 @@ try{
   await page.click('#go')
   await page.keyboard.down('Space')
   await page.waitForSelector('#range:visible')
-  await page.waitForTimeout(430)
+  await page.waitForFunction(()=>document.getElementById('range').textContent==='Release')
+  await page.waitForTimeout(100)
   await page.keyboard.up('Space')
-  await page.waitForTimeout(105)
+  await page.waitForFunction(()=>document.getElementById('tutorial').textContent.includes('Tail flick'))
   await page.evaluate(()=>{
     window.loss=document.getElementById('game').getContext('webgl2').getExtension('WEBGL_lose_context')
     if(!window.loss)throw new Error('Missing WebGL test extension')
@@ -41,7 +42,10 @@ try{
   await page.waitForSelector('#resume:visible',{timeout:10000})
   assert.equal(await page.textContent('#timer'),time)
   await page.click('#resume')
-  await page.waitForTimeout(750)
+  // Wall time does not tell us when the flight ends, especially while
+  // the driver is rebuilding resources. Check the actual plate smash.
+  await page.waitForFunction(()=>document.getElementById('callout').textContent.includes('damage!'),null,{timeout:7000})
+  assert.match(await page.textContent('#tutorial'),/click to charge/)
   assert.notEqual(await page.textContent('#timer'),time)
   if(process.env.CAPTURE)await page.screenshot({path:'.cache/recovery.jpg',quality:95})
   await page.keyboard.down('Space')
