@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>FLOP! — Fish to Go</title>
+<meta name="description" content="A runaway salmon. Three places to cause trouble. Fling Finn from the sushi bar to the sea in a 3D single-player physics game.">
+<meta name="theme-color" content="#062b3a">
+<link rel="icon" href="./fish.svg">
+  <script type="module" crossorigin src="./assets/index-BQrlCYEo.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DQWfBDrB.css">
+</head>
+<body>
+<canvas id="game" aria-label="FLOP! 3D game"></canvas>
+<div id="splash">
+  <div class="loader"><img src="./fish.svg" alt=""><b id="status">Loading</b><div><i></i></div></div>
+</div>
+<div id="interface" hidden>
+  <div id="cover"></div><div id="scrim"></div>
+  <div id="tools">
+    <button id="audio" class="round" aria-label="Sound" title="Sound (M)"></button>
+    
+    <button id="pause" class="round" aria-label="Pause" title="Pause (Esc)"></button>
+  </div>
+  <section id="home" hidden>
+    <h1 aria-label="FLOP — Fish to Go"><span>FLOP</span><small>FISH TO GO</small></h1>
+    <nav id="mainmenu" aria-label="Main menu">
+      <button id="start">New game</button>
+      <button id="chapters">Chapter select</button>
+      <button id="wardrobe">Fish locker</button>
+      <button id="options">Settings</button>
+    </nav>
+  </section>
+  <button id="help" class="textbtn">Controls</button>
+  <div id="collection"></div>
+  <section id="hud" hidden>
+    <div class="stamp"><small id="zone"></small><b id="chapter"></b><div id="track"><i></i></div></div>
+    <div id="score"><span id="timer"></span><div id="coins"></div></div>
+    <div id="callout" aria-live="polite"></div>
+    <div id="message"></div>
+    <div id="meter"><i></i></div><div id="range"></div>
+    <div id="tutorial"></div>
+    <button id="reset" class="round" aria-label="Retry checkpoint" title="Retry checkpoint (R)"></button>
+    <button id="tips" class="round" aria-label="How to play" title="How to play"></button>
+  </section>
+  <section id="movie" hidden><span id="caption"></span><button id="skip" class="textbtn">Skip</button></section>
+  <section id="overlay" hidden><div id="panel" role="dialog" aria-modal="true" aria-label="Game menu"></div></section>
+</div>
+</body></html>
