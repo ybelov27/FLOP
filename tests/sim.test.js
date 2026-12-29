@@ -77,3 +77,26 @@ test('every green release agrees with the discrete flight and avoids active haza
   }
   assert.equal(total,2460);assert.ok(green>650);assert.ok(warnings>30)
 })
+
+test('guided aim leads every next platform, including every moving raft',async()=>{
+  const {leadAngle,guidance}=await import('../src/sim.js')
+  let shots=0
+  for(const i of chapters.keys()){
+    const g=game(i)
+    for(const p of g.pads.slice(0,-1)){
+      const next=g.pads[p.i+1]
+      let safe=false
+      for(let k=0;k<12&&!safe;k++){
+        Object.assign(g,{x:px(p,k*.25),s:p.s,y:p.y,t:k*.25,stand:p.i,furthest:p.i})
+        for(let q=0;q<=100;q++){
+          g.charge=q*.0098;g.aim=leadAngle(g)
+          const pred=predict(g)
+          assert.equal(guidance(g,pred)==='Release',pred.safe)
+          if(pred.safe&&pred.pad.i===next.i){safe=true;shots++;break}
+        }
+      }
+      assert.ok(safe,'no safe shot at '+i+'/'+p.i)
+    }
+  }
+  assert.equal(shots,41)
+})

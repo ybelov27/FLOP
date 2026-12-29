@@ -1,3 +1,4 @@
+import {readSave, capture, resume, finish, medalCount, saveLabel, nextChapter} from './progress.js'
 import {onAssetProgress} from './assets.js'
 import './style.css'
 import { game, restore, tick, hold, release, step, power, predict, clamp, leadAngle, guidance } from './sim.js'
@@ -27,15 +28,30 @@ const show=(id,yes=true)=>$(id).hidden=!yes
 const format=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')+'.'+Math.floor(t*10%10)
 const touch=matchMedia('(pointer:coarse)').matches
 const key='flop-v1'
-let data={unlocked:0,records:[],sound:true,music:.78,effects:.85,quality:touch?'balanced':'high',assist:touch,skin:0,reduced:matchMedia('(prefers-reduced-motion:reduce)').matches}
-try{Object.assign(data,JSON.parse(localStorage.getItem(key)||'{}'))}catch{}
-function save(){try{localStorage.setItem(key,JSON.stringify(data))}catch{}}
+let serialized
+try{serialized=localStorage.getItem(key)}catch{}
+const data=readSave(serialized,touch,matchMedia('(prefers-reduced-motion:reduce)').matches)
+let hasStorage=true
+function save(){
+  try{localStorage.setItem(key,JSON.stringify(data))}
+  catch{hasStorage=false}
+}
+function saveRun(){
+  if(mode!=='play'||g.won)return
+  capture(data,g);save()
+}
+function freshStart(){
+  const i=g.chapter
+  data.runs[i]=null
+  if(data.current===i)data.current=null
+  save();setup(i);play()
+}
 const audio=soundtrack(data)
 let stage,g=game(),mode='loading',panel='',before='',clock=0,elapsed=0,accum=0,pointer=null,toast=0,banner=0
 let last=0,ready=false,previousShotTime=0,frames=0,measureStart=0
 let redraw=false, aimOffset=0, safeBefore=false
 const keys=new Set()
-const sum=()=>data.records.reduce((n,r)=>n+(r?.gold||0),0)
+const sum=()=>medalCount(data)
 function toggleAudio(){
   data.sound=!data.sound;audio.mix();save();soundIcon()
   if(panel==='settings')settings()
@@ -47,7 +63,7 @@ function buttons(){
   for(const id of ['pause','reset','tips'])set(id,icon(id==='tips'?'help':id))
   $('help').insertAdjacentHTML('afterbegin',icon('help'))
   $('skip').insertAdjacentHTML('beforeend',icon('arrow'))
-  bind('start',()=>intro(data.unlocked%3))
+  bind('start',()=>intro(nextChapter(data)))
   bind('chapters',levels);bind('wardrobe',locker);bind('options',settings)
   bind('reset',retry);bind('audio',toggleAudio);bind('pause',pause)
   bind('help',help);bind('tips',help);bind('skip',end)
@@ -69,12 +85,12 @@ function state(next){
   for(const id of ['home','help','collection'])show(id,next==='home')
   show('tools',next==='home'||next==='play')
   show('pause',next==='play');show('hud',next==='play');show('movie',next==='movie')
-  set('start',data.unlocked>0&&data.unlocked<3?'Continue':'New game')
+  set('start',(data.unlocked>0&&data.unlocked<3)||data.runs[nextChapter(data)]?'Continue':'New game')
   set('collection',icon('fish')+'<b>'+String(sum()).padStart(2,'0')+'</b><span>/ 09</span>')
   audio.quiet(next==='intro')
 }
 function setup(i){audio.location(i);g=game(i);stage.reset(g);toast=banner=0;set('message','');set('callout','')}
-function home(){setup(0);state('home')}
+function home(){saveRun();setup(0);state('home')}
 function modal(name,body,closable=true){
   cancel()
   if(panel==='pause'&&name!=='pause')before='pause'
@@ -92,9 +108,11 @@ function button(id,label,style='secondary'){return '<button class="'+style+'" id
 function rows(items){return items.map(([a,b])=>'<div class="row"><b>'+a+'</b><span>'+b+'</span></div>').join('')}
 function intro(i){
   setup(i);state('intro')
-  const c=chapters[i]
-  modal('intro','<small>Chapter 0'+(i+1)+' &nbsp; / &nbsp; '+c.time+'</small><h2>'+c.title+'</h2><p>'+c.line+'</p><div class="ticket">'+c.ticket+'</div><p>'+c.mission+'</p><div class="stack">'+button('go','Begin'+icon('arrow'),'primary')+'</div>')
-  bind('go',play)
+  const c=chapters[i],saved=data.runs[i]
+  const resumeText=saved?(saveLabel(data,i)+' · '+format(saved.t)+' · '+saved.tokens.length+'/3 medals'):c.ticket
+  modal('intro','<small>Chapter 0'+(i+1)+' &nbsp; / &nbsp; '+c.time+'</small><h2>'+c.title+'</h2><p>'+c.line+'</p><div class="ticket">'+resumeText+'</div><p>'+c.mission+'</p><div class="stack">'+button('go',(saved?'Resume':'Begin')+icon('arrow'),'primary')+(saved?button('newRun','Restart chapter'):'')+'</div>')
+  bind('go',()=>{if(saved)resume(data,g);play()})
+  if(saved)bind('newRun',freshStart)
 }
 function play(){
   state('play')
@@ -107,8 +125,10 @@ function retry(){
   close();cancel();restore(g);g.falls++;audio.sound('splash',.35)
 }
 function pause(){
-  modal('pause','<small>Game menu</small><h2>Paused</h2><div class="stack">'+button('resume','Resume','primary')+button('restart','Restart chapter')+button('controls','How to play')+button('pauseOptions','Settings')+button('quit','Main menu')+'</div>')
-  bind('resume',close);bind('restart',()=>{setup(g.chapter);play()});bind('controls',help);bind('pauseOptions',settings);bind('quit',home)
+  saveRun()
+  const msg=!hasStorage?'Storage unavailable · This session only':g.checkpoint?'Saved at '+saveLabel(data,g.chapter):'Game menu'
+  modal('pause','<small>'+msg+'</small><h2>Paused</h2><div class="stack">'+button('resume','Resume','primary')+button('restart','Restart chapter')+button('controls','How to play')+button('pauseOptions','Settings')+button('quit','Main menu')+'</div>')
+  bind('resume',close);bind('restart',freshStart);bind('controls',help);bind('pauseOptions',settings);bind('quit',home)
 }
 function help(){
   modal('help','<small>Controls</small><h2>How to play</h2><p>Follow the platforms to the sea. Aim for the green landing ring.</p>'+rows([
@@ -117,7 +137,7 @@ function help(){
     ['Release','Flop! Green means a platform is in reach.'],
     [touch?'Tap midair':'Space midair','Flick your tail once to save a short jump.'],
     [touch?'Sink':'WASD / arrows',''+(touch?'Save your progress by landing in a sink.':'Steer in flight. Land in a sink to save.')],
-    ['Gold medals','Collect three to unlock a new fish.']
+    ['Gold medals','Keep each medal you collect, even on a retry. Three unlock a new fish.']
   ])+'<div class="stack">'+button('ok','Got it','primary')+'</div>')
   bind('ok',close)
 }
@@ -146,7 +166,8 @@ function settings(){
 function levels(){
   modal('chapters','<small>Story</small><h2>Chapters</h2><div class="stack">'+chapters.map((c,i)=>{
     const r=data.records[i],locked=i>data.unlocked
-    return '<button class="choice" id="level'+i+'" '+(locked?'disabled':'')+'><strong>0'+(i+1)+'</strong><div>'+c.title+'<span>'+(r?format(r.time)+' · '+r.gold+'/3 medals':c.location)+'</span></div>'+icon(locked?'lock':'play')+'</button>'
+    const progress=data.runs[i]?'Resume · '+saveLabel(data,i)+' · '+format(data.runs[i].t):r?format(r.time)+' · '+r.gold+'/3 medals':c.location
+    return '<button class="choice" id="level'+i+'" '+(locked?'disabled':'')+'><strong>0'+(i+1)+'</strong><div>'+c.title+'<span>'+progress+'</span></div>'+icon(locked?'lock':'play')+'</button>'
   }).join('')+'</div>')
   chapters.forEach((_,i)=>bind('level'+i,()=>intro(i)))
 }
@@ -154,14 +175,12 @@ function locker(){
   const count=sum()
   modal('locker','<small>'+count+' / 9 medals</small><h2>Fish locker</h2><div class="stack">'+['Finn the salmon','Goldfish Gordon'].map((label,i)=>{
     const lock=i&&count<3
-    return '<button class="choice '+(data.skin===i?'selected':'')+'" id="skin'+i+'" '+(lock?'disabled':'')+'>'+icon('fish')+'<div>'+label+'<span>'+(lock?'Finish chapters with 3 medals in total':i?'All fins, no brakes':'Fresh out of patience')+'</span></div>'+icon(lock?'lock':data.skin===i?'check':'arrow')+'</button>'
+    return '<button class="choice '+(data.skin===i?'selected':'')+'" id="skin'+i+'" '+(lock?'disabled':'')+'>'+icon('fish')+'<div>'+label+'<span>'+(lock?'Collect 3 medals in total':i?'All fins, no brakes':'Fresh out of patience')+'</span></div>'+icon(lock?'lock':data.skin===i?'check':'arrow')+'</button>'
   }).join('')+'</div>')
   for(let i=0;i<2;i++)bind('skin'+i,()=>{data.skin=i;document.body.dataset.skin=i;save();close()})
 }
 function win(){
-  const r=data.records[g.chapter]
-  data.records[g.chapter]={time:Math.min(g.t,r?.time??Infinity),gold:Math.max(g.tokens.size,r?.gold??0)}
-  data.unlocked=Math.max(data.unlocked,g.chapter+1);save()
+  finish(data,g);save()
   if(g.chapter===0)audio.sound('cart',.7)
   if(g.chapter===1)audio.sound('ferry',.72)
   previousShotTime=0;state('movie');movie()
@@ -187,7 +206,7 @@ function end(){
   rows([['Time',format(g.t)+' / '+c.par+'s target'],['Medals',g.tokens.size+' / 3'],['Flops',g.jumps+' jumps · '+g.falls+' retries'],['Broken dishes','$'+g.damage+' · On the house']])+
   '<div class="stack">'+button('next',final?'Main menu':'Next chapter','primary')+button('again','Play again')+'</div>',false)
   bind('next',()=>final?home():intro(g.chapter+1))
-  bind('again',()=>{setup(g.chapter);play()})
+  bind('again',freshStart)
 }
 function say(text,top=false,duration=1.6){
   const id=top?'message':'callout';set(id,text)
@@ -205,9 +224,9 @@ function effects(){
         if(e.center&&g.combo>1)say('Perfect ×'+g.combo,false,.95)
         if(e.fresh&&chapters[g.chapter].remarks[e.p.i])say(chapters[g.chapter].remarks[e.p.i],true,2.45)
         break
-      case 'save':audio.sound('bell',.36,1.12);say('Checkpoint!');break
+      case 'save':saveRun();audio.sound('bell',.36,1.12);say('Checkpoint!');break
       case 'smash':audio.sound('crash',.62);say('+$'+(125+e.p.i*25)+' damage!');break
-      case 'token':audio.sound('coin',.55,.96+.06*g.tokens.size);say('Medal '+g.tokens.size+' / 3');break
+      case 'token':saveRun();audio.sound('coin',.55,.96+.06*g.tokens.size);say('Medal '+g.tokens.size+' / 3');break
       case 'fall':audio.sound(g.chapter?'splash':'slap');say(['Wrong way!','Still raw.','Gravity wins.','Call a cod.'][g.falls%4],false,.65);break
       case 'restore':say('Back in business',true,1.2);break
       case 'win':audio.sound('splash',.45);audio.chirp(370,1290,.44);win();break
@@ -240,8 +259,12 @@ function hud(){
 }
 function input(){
   window.addEventListener('resize',()=>{stage.resize(data.quality);redraw=true;updateRenderInfo()})
+  window.addEventListener('pagehide',saveRun)
   window.addEventListener('blur',()=>{if(mode==='play'&&!panel)pause();cancel()})
-  document.addEventListener('visibilitychange',()=>audio.background(document.hidden))
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden&&mode==='play'&&!panel)pause()
+    audio.background(document.hidden)
+  })
   window.addEventListener('keydown',e=>{
     if(e.repeat)return
     if(['ArrowUp','ArrowDown'].includes(e.code)&&(panel||mode==='home')&&document.activeElement?.tagName!=='INPUT'){
@@ -265,7 +288,7 @@ function input(){
     if((e.code==='Space'||e.code==='Enter')&&document.activeElement?.tagName==='BUTTON')return
     if(e.code==='Enter'||e.code==='Space'){
       e.preventDefault();audio.start()
-      if(mode==='intro')play()
+      if(mode==='intro')$('go').click()
       else if(mode==='end')$('next').click()
       else if(mode==='movie')end()
       else if(!panel&&mode==='home')$('start').click()
