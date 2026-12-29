@@ -67,18 +67,20 @@ export function effects(scene){
     shadow.material.opacity=.86/(1+lift*.46)
     guide.visible=target.visible=play&&g.stand>=0&&!g.won&&g.holding
     if(!guide.visible)return
-    const pred=predict(g),safe=pred.pad&&pred.pad.i!==g.stand
+    const pred=predict(g),safe=pred.safe
     const count=11+Math.floor(power(g)*8)
     guide.count=count
+    guide.material.color.set(pred.threat?0xff8050:0xfff8e0).multiplyScalar(1.5)
     for(let i=0;i<count;i++){
       const a=(i+.65)/count
       const [x,y,s]=pred.at(a*pred.end)
       tmp.position.set(x,y+.38,-s)
-      tmp.scale.setScalar(.058+.041*a)
+      tmp.scale.setScalar(.039+.028*a)
       tmp.updateMatrix();guide.setMatrixAt(i,tmp.matrix)
     }
     guide.instanceMatrix.needsUpdate=true
     const [x,y,s]=pred.at(pred.end)
+    target.visible=!!pred.pad
     target.position.set(x,y+.093,-s)
     for(const m of target.children)m.material.color.set(safe?0x41ffb4:0xff502a).multiplyScalar(1.7)
     target.scale.setScalar(1+.05*Math.sin(t*10))

@@ -198,10 +198,10 @@ function hud(){
   set('tutorial',tip);show('meter',g.holding);show('range',g.holding)
   if(g.holding){
     const q=power(g),pred=predict(g)
-    const hit=pred.pad&&pred.pad.i!==g.stand
+    const hit=pred.safe
     $('meter').firstElementChild.style.width=q*100+'%'
     $('meter').firstElementChild.style.background=hit?'#98e1bb':'#e6ba81'
-    set('range',hit?'Release':Math.round(q*100)+'%')
+    set('range',pred.threat?'Danger':hit?'Release':Math.round(q*100)+'%')
   }
 }
 function input(){

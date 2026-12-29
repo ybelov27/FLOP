@@ -53,3 +53,27 @@ test('no second tail flick until landing',()=>{
   hold(g);tick(g);hold(g)
   assert.equal(g.events.filter(e=>e.type==='tail').length,1)
 })
+test('every green release agrees with the discrete flight and avoids active hazards',()=>{
+  let total=0,green=0,warnings=0
+  for(let chapter=0;chapter<3;chapter++){
+    const state=game(chapter)
+    for(const p of state.pads.slice(0,-1)){
+      for(let n=0;n<60;n++){
+        const g=game(chapter)
+        g.stand=p.i;g.furthest=p.i;g.t=n*.36
+        g.x=px(p,g.t);g.y=p.y;g.s=p.s
+        const next=state.pads[p.i+1]
+        hold(g);g.charge=(n%17)/17*.98
+        g.aim=Math.atan2(next.x-g.x,next.s-g.s)+Math.sin(n*8.29)*.30
+        const result=predict(g)
+        release(g)
+        while(g.stand<0&&!g.respawn)tick(g)
+        total++
+        if(result.safe){green++;assert.equal(g.bumped,false);assert.equal(g.stand,result.pad.i)}
+        if(result.threat){warnings++;assert.ok(g.bumped)}
+        assert.equal(result.safe,!!(!g.bumped&&g.stand>=0&&g.stand!==p.i))
+      }
+    }
+  }
+  assert.equal(total,2460);assert.ok(green>650);assert.ok(warnings>30)
+})

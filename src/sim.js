@@ -46,18 +46,33 @@ export function release(g){
   Object.assign(g,impulse,{holding:false,stand:-1,flight:0,boosted:false,bumped:false,charge:0})
   g.jumps++
 }
-function crossing(pads,fromY,x,s,y,time){
-  for(const p of pads)if(fromY>=p.y && y<=p.y && onPad(p,x,s,time))return p
+function strikes(p,time,x,y,s){
+  if(!hasHazard(p)||Math.abs(s-p.s)>1.1)return false
+  const h=hazard(p,time)
+  return Math.abs(x-h.x)<(p.event==='knife'?1.32:1)&&Math.abs(y+.46-h.y)<(p.event==='knife'?.7:1)
 }
-// Solve against the future position of each moving deck, using the same trajectory as live flight.
+
+// Preview is evaluated on the same fixed steps as the live simulation. Even
+// the last few cm of overhang on a moving raft and the knife timing matter.
 export function predict(g,q=power(g)){
   const {vx,vy,vs}=launch(g,q), {x,y,s}=g
-  let end=(vy+Math.sqrt(vy*vy+2*gravity*(g.y+3.4)))/gravity, pad
+  const at=t=>[x+vx*t,y+vy*t-.5*gravity*t*t,s+vs*t]
+  let end=Math.ceil((vy+Math.sqrt(vy*vy+2*gravity*(y+3.4)))/gravity/step)*step
+  let pad,threat
   for(const p of g.pads){
-    const t=(vy+Math.sqrt(vy*vy+2*gravity*(g.y-p.y)))/gravity
-    if(t<end && onPad(p,g.x+vx*t,g.s+vs*t,g.t+t)){end=t;pad=p}
+    const root=(vy+Math.sqrt(vy*vy+2*gravity*(y-p.y)))/gravity
+    const t=Math.ceil((root-1e-10)/step)*step
+    if(t<end&&onPad(p,x+vx*t,s+vs*t,g.t+t)){end=t;pad=p}
   }
-  return {end,pad,at(t){return [x+vx*t,y+vy*t-.5*gravity*t*t,s+vs*t]}}
+  for(const p of g.pads){
+    if(!hasHazard(p)||p.i<g.furthest||p.s+1.1<s||p.s-1.1>s+vs*end)continue
+    const first=Math.max(1,Math.ceil((p.s-1.1-s)/vs/step))
+    for(let n=first;n*step<end+.00001;n++){
+      const t=n*step
+      if(strikes(p,g.t+t,...at(t))){threat=p;break}
+    }
+  }
+  return {end,pad,threat,at,safe:!!pad&&pad.i!==g.stand&&!threat}
 }
 function land(g,p){
   const fresh=p.i>g.furthest
@@ -96,16 +111,11 @@ export function tick(g,side=0,forward=0,dt=step){
     const oldY=g.y
     g.x+=g.vx*dt;g.s+=g.vs*dt;g.y+=g.vy*dt-.5*gravity*dt*dt;g.vy-=gravity*dt
     for(const p of g.pads){
-      if(Math.abs(g.s-p.s)>1.1)continue
-      if(!g.bumped&&hasHazard(p)){
-        const h=hazard(p,g.t)
-        if(Math.abs(g.x-h.x)<(p.event==='knife'?1.32:1)&&Math.abs(g.y+.46-h.y)<(p.event==='knife'?.7:1)){
-          g.vx=(g.x>h.x?1:-1)*5.5;g.vy=4.8;g.vs*=.55;g.bumped=true
-          g.events.push({type:'hit',p})
-        }
-      }
+      if(g.bumped||p.i<g.furthest||!strikes(p,g.t,g.x,g.y,g.s))continue
+      g.vx=(g.x>hazard(p,g.t).x?1:-1)*5.5;g.vy=4.8;g.vs*=.55;g.bumped=true
+      g.events.push({type:'hit',p})
     }
-    const p=g.vy<0 && crossing(g.pads,oldY,g.x,g.s,g.y,g.t)
+    const p=g.vy<0&&g.pads.find(p=>oldY+1e-9>=p.y&&g.y-1e-9<=p.y&&onPad(p,g.x,g.s,g.t))
     if(p)land(g,p)
     if(g.y< -3.4){
       g.falls++;g.respawn=.57;g.events.push({type:'fall'})
