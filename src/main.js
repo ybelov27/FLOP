@@ -1,0 +1,297 @@
+import './style.css'
+import { game, restore, tick, hold, release, step, power, predict, clamp } from './sim.js'
+import { chapters } from './story.js'
+import { createStage } from './stage.js'
+import { soundtrack } from './audio.js'
+
+const $=id=>document.getElementById(id)
+const icons={
+ play:'<path fill="currentColor" d="M5 4Q5 2 7 3L21 11Q23 12 21 13L7 21Q5 22 5 20Z"/>',
+ sound:'<path d="M3 9H7L12 5V19L7 15H3Z M16 9Q19 12 16 15 M19 5Q25 12 19 19"/>',
+ muted:'<path d="M3 9H7L12 5V19L7 15H3Z M16 9L22 15 M22 9L16 15"/>',
+ settings:'<path d="M3 6H8M13 6H21M3 12H13M18 12H21M3 18H6M11 18H21"/><circle cx="10" cy="6" r="2.2"/><circle cx="15.5" cy="12" r="2.2"/><circle cx="8.5" cy="18" r="2.2"/>',
+ pause:'<path stroke-width="5" d="M8 5V19M16 5V19"/>',
+ close:'<path d="M6 6L18 18 M6 18L18 6"/>',
+ chapters:'<path d="M2 6L9 3L16 6L22 3V18L16 21L9 18L2 21Z M9 3V18 M16 6V21"/>',
+ help:'<circle cx="12" cy="12" r="9.5"/><path d="M9 9A3.2 3.2 0 1 1 13 12L12 14 M12 17H12.02"/>',
+ reset:'<path d="M4 11A8 8 0 1 1 7 19 M3 4V11H10"/>',
+ fish:'<path d="M2 6L7 12Q14 2 22 12Q14 22 7 12L2 18Z M17 11H17.1"/>',
+ lock:'<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7A4 4 0 0 1 16 7V10"/>',
+ check:'<path d="M3 12L9 18L21 5"/>',
+ arrow:'<path d="M9 5L16 12L9 19"/>'
+}
+const icon=name=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[name]+'</svg>'
+const set=(id,html)=>{if($(id).innerHTML!==html)$(id).innerHTML=html}
+const show=(id,yes=true)=>$(id).hidden=!yes
+const format=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')+'.'+Math.floor(t*10%10)
+const touch=matchMedia('(pointer:coarse)').matches
+const key='flop-v1'
+let data={unlocked:0,records:[],sound:true,music:.78,effects:.85,quality:touch?'balanced':'high',skin:0,reduced:matchMedia('(prefers-reduced-motion:reduce)').matches}
+try{Object.assign(data,JSON.parse(localStorage.getItem(key)||'{}'))}catch{}
+function save(){try{localStorage.setItem(key,JSON.stringify(data))}catch{}}
+const audio=soundtrack(data)
+let stage,g=game(),mode='loading',panel='',before='',clock=0,elapsed=0,accum=0,pointer=null,toast=0,banner=0
+let last=0,ready=false,cinemaSplash=false
+const keys=new Set()
+const sum=()=>data.records.reduce((n,r)=>n+(r?.gold||0),0)
+function toggleAudio(){
+  data.sound=!data.sound;audio.mix();save();soundIcon()
+  if(panel==='settings')settings()
+}
+function soundIcon(){set('audio',icon(data.sound?'sound':'muted'));$('audio').setAttribute('aria-label',data.sound?'Mute sound':'Enable sound')}
+function bind(id,action){$(id).onclick=()=>{audio.start();audio.sound('paper',.25,.89+Math.random()*.18);action();$(id)?.blur()}}
+function buttons(){
+  soundIcon()
+  for(const id of ['pause','reset','tips'])set(id,icon(id==='tips'?'help':id))
+  $('help').insertAdjacentHTML('afterbegin',icon('help'))
+  $('skip').insertAdjacentHTML('beforeend',icon('arrow'))
+  bind('start',()=>intro(data.unlocked%3))
+  bind('chapters',levels);bind('wardrobe',locker);bind('options',settings)
+  bind('reset',retry);bind('audio',toggleAudio);bind('pause',pause)
+  bind('help',help);bind('tips',help);bind('skip',end)
+}
+function cancel(){keys.clear();pointer=null;g.holding=false;g.charge=0}
+function state(next){
+  cancel();mode=next;elapsed=0;accum=0;panel=before=''
+  document.body.dataset.mode=next;document.body.dataset.panel=''
+  show('overlay',false)
+  for(const id of ['home','help','collection'])show(id,next==='home')
+  show('tools',next==='home'||next==='play')
+  show('pause',next==='play');show('hud',next==='play');show('movie',next==='movie')
+  set('start',data.unlocked>0&&data.unlocked<3?'Continue':'New game')
+  set('collection',icon('fish')+'<b>'+String(sum()).padStart(2,'0')+'</b><span>/ 09</span>')
+  audio.quiet(next==='intro')
+}
+function setup(i){audio.location(i);g=game(i);stage.reset(g);toast=banner=0;set('message','');set('callout','')}
+function home(){setup(0);state('home')}
+function modal(name,body,closable=true){
+  cancel()
+  if(panel==='pause'&&name!=='pause')before='pause'
+  panel=name;show('overlay');audio.quiet(true);document.body.dataset.panel=name
+  $('panel').innerHTML=(closable?'<button id="close" aria-label="Close" class="round close">'+icon('close')+'</button>':'')+body
+  $('panel').scrollTop=0
+  if(closable)bind('close',close)
+}
+function close(){
+  if(mode==='intro'||mode==='end'){home();return}
+  if(before==='pause'&&panel!=='pause'){before='';pause();return}
+  panel=before='';document.body.dataset.panel='';show('overlay',false);audio.quiet(false)
+}
+function button(id,label,style='secondary'){return '<button class="'+style+'" id="'+id+'">'+label+'</button>'}
+function rows(items){return items.map(([a,b])=>'<div class="row"><b>'+a+'</b><span>'+b+'</span></div>').join('')}
+function intro(i){
+  setup(i);state('intro')
+  const c=chapters[i]
+  modal('intro','<small>Chapter 0'+(i+1)+' &nbsp; / &nbsp; '+c.time+'</small><h2>'+c.title+'</h2><p>'+c.line+'</p><div class="ticket">'+c.ticket+'</div><p>'+c.mission+'</p><div class="stack">'+button('go','Begin'+icon('arrow'),'primary')+'</div>')
+  bind('go',play)
+}
+function play(){
+  state('play')
+  set('zone','Chapter 0'+(g.chapter+1)+' &nbsp; / &nbsp; '+chapters[g.chapter].location)
+  set('chapter',chapters[g.chapter].title)
+  hud()
+}
+function retry(){
+  if(mode!=='play')return
+  close();cancel();restore(g);g.falls++;audio.sound('splash',.35)
+}
+function pause(){
+  modal('pause','<small>Game menu</small><h2>Paused</h2><div class="stack">'+button('resume','Resume','primary')+button('restart','Restart chapter')+button('controls','How to play')+button('options','Settings')+button('quit','Main menu')+'</div>')
+  bind('resume',close);bind('restart',()=>{setup(g.chapter);play()});bind('controls',help);bind('options',settings);bind('quit',home)
+}
+function help(){
+  modal('help','<small>Controls</small><h2>How to play</h2><p>Follow the platforms to the sea. Aim for the green landing ring.</p>'+rows([
+    [touch?'Touch & hold':'Hold Space or click','Build jump power. It cycles up and down.'],
+    [touch?'Slide sideways':'A / D or drag','Turn left or right while charging.'],
+    ['Release','Flop! Green means a platform is in reach.'],
+    [touch?'Tap midair':'Space midair','Flick your tail once to save a short jump.'],
+    [touch?'Sink':'WASD / arrows',''+(touch?'Save your progress by landing in a sink.':'Steer in flight. Land in a sink to save.')],
+    ['Gold medals','Collect three to unlock a new fish.']
+  ])+'<div class="stack">'+button('ok','Got it','primary')+'</div>')
+  bind('ok',close)
+}
+function settings(){
+  const choice=(id,label,value)=>'<button class="setting" id="'+id+'"><span>'+label+'</span><b>'+value+icon('arrow')+'</b></button>'
+  const slider=(id,label)=>'<label class="setting"><span>'+label+'</span><input aria-label="'+label+'" type="range" id="'+id+'" min="0" max="100" value="'+Math.round(data[id]*100)+'"></label>'
+  modal('settings','<small>Preferences</small><h2>Settings</h2><div class="stack">'+
+    choice('quality','Rendering',{high:'Cinematic',balanced:'Balanced',eco:'Performance'}[data.quality])+
+    choice('motion','Camera shake',data.reduced?'Off':'On')+
+    choice('soundToggle','Master sound',data.sound?'On':'Off')+slider('music','Music')+slider('effects','Sound effects')+
+    button('ok','Back','primary')+'</div>')
+  bind('quality',()=>{data.quality={high:'balanced',balanced:'eco',eco:'high'}[data.quality];stage.resize(data.quality);save();settings()})
+  bind('motion',()=>{data.reduced=!data.reduced;save();settings()});bind('soundToggle',toggleAudio);bind('ok',close)
+  for(const id of ['music','effects'])$(id).oninput=e=>{data[id]=Number(e.target.value)/100;audio.mix();save()}
+}
+function levels(){
+  modal('chapters','<small>Story</small><h2>Chapters</h2><div class="stack">'+chapters.map((c,i)=>{
+    const r=data.records[i],locked=i>data.unlocked
+    return '<button class="choice" id="level'+i+'" '+(locked?'disabled':'')+'><strong>0'+(i+1)+'</strong><div>'+c.title+'<span>'+(r?format(r.time)+' · '+r.gold+'/3 medals':c.location)+'</span></div>'+icon(locked?'lock':'play')+'</button>'
+  }).join('')+'</div>')
+  chapters.forEach((_,i)=>bind('level'+i,()=>intro(i)))
+}
+function locker(){
+  const count=sum()
+  modal('locker','<small>'+count+' / 9 medals</small><h2>Fish locker</h2><div class="stack">'+['Finn the salmon','Goldfish Gordon'].map((label,i)=>{
+    const lock=i&&count<3
+    return '<button class="choice '+(data.skin===i?'selected':'')+'" id="skin'+i+'" '+(lock?'disabled':'')+'>'+icon('fish')+'<div>'+label+'<span>'+(lock?'Finish chapters with 3 medals in total':i?'All fins, no brakes':'Fresh out of patience')+'</span></div>'+icon(lock?'lock':data.skin===i?'check':'arrow')+'</button>'
+  }).join('')+'</div>')
+  for(let i=0;i<2;i++)bind('skin'+i,()=>{data.skin=i;save();close()})
+}
+function win(){
+  const r=data.records[g.chapter]
+  data.records[g.chapter]={time:Math.min(g.t,r?.time??Infinity),gold:Math.max(g.tokens.size,r?.gold??0)}
+  data.unlocked=Math.max(data.unlocked,g.chapter+1);save()
+  if(g.chapter===1)audio.sound('ferry',.88);cinemaSplash=false;state('movie');movie()
+}
+function movie(){
+  const final=g.chapter===2
+  set('caption',final?(elapsed<2?'At last. The ocean.':elapsed<4.3?'Wait. Is that the chef’s hook?':'<b>FINN PULLED FIRST.</b>'):chapters[g.chapter].outro)
+  if(final&&!cinemaSplash&&elapsed>=5){audio.sound('splash');cinemaSplash=true}
+  if(elapsed>(final?7.3:4.5))end()
+}
+function end(){
+  const final=g.chapter===2,c=chapters[g.chapter]
+  state('end');elapsed=8
+  modal('results','<small>'+(final?'The end · '+sum()+'/9 medals':'Chapter 0'+(g.chapter+1)+' complete')+'</small><h2>'+c.finish+'</h2><p>'+(final?c.outro:'Next up, '+chapters[g.chapter+1].location+'.')+'</p>'+
+  rows([['Time',format(g.t)+' / '+c.par+'s target'],['Medals',g.tokens.size+' / 3'],['Flops',g.jumps+' jumps · '+g.falls+' retries'],['Broken dishes','$'+g.damage+' · On the house']])+
+  '<div class="stack">'+button('next',final?'Main menu':'Next chapter','primary')+button('again','Play again')+'</div>',false)
+  bind('next',()=>final?home():intro(g.chapter+1))
+  bind('again',()=>{setup(g.chapter);play()})
+}
+function say(text,top=false,duration=1.6){
+  const id=top?'message':'callout';set(id,text)
+  if(top)banner=g.t+duration;else toast=g.t+duration
+}
+function effects(){
+  for(const e of g.events){
+    stage.event(g,e)
+    switch(e.type){
+      case 'jump':audio.sound(e.spring?'spring':'air',.43,e.spring?.82:1.19);audio.sound('slap',.34,1.45);break
+      case 'tail':audio.sound('air',.68,.91);say('Tail flick!',false,.7);break
+      case 'hit':audio.sound(e.p.event==='gull'?'gull':'knife',.71,.88);say('Bonk!');break
+      case 'land':
+        audio.sound(e.p.save?'splash':'slap',.63,.89+Math.random()*.21)
+        if(e.center&&g.combo>1)say('Perfect ×'+g.combo,false,.95)
+        if(e.fresh&&chapters[g.chapter].remarks[e.p.i])say(chapters[g.chapter].remarks[e.p.i],true,2.45)
+        break
+      case 'save':audio.chirp(480,880,.29);say('Checkpoint!');break
+      case 'smash':audio.sound('crash',.62);say('+$'+(125+e.p.i*25)+' damage!');break
+      case 'token':audio.sound('coin',.55,.96+.06*g.tokens.size);say('Medal '+g.tokens.size+' / 3');break
+      case 'fall':audio.sound(g.chapter?'splash':'slap');say(['Wrong way!','Still raw.','Gravity wins.','Call a cod.'][g.falls%4],false,.65);break
+      case 'restore':say('Back in business',true,1.2);break
+      case 'win':audio.sound('splash',.45);audio.chirp(370,1290,.44);win();break
+    }
+  }
+  g.events.length=0
+}
+function hud(){
+  if(g.t>toast)set('callout','')
+  if(g.t>banner)set('message','')
+  set('timer',format(g.t))
+  set('coins',[0,1,2].map(i=>i<g.tokens.size?'<i class="got"></i>':'<i></i>').join(''))
+  $('track').firstElementChild.style.width=clamp(g.s/g.pads.at(-1).s*100,0,100)+'%'
+  let tip=''
+  if(g.holding)tip=touch?'Slide to aim · <b>Release to flop</b>':'<b>A</b> <b>D</b> or drag to aim &nbsp; · &nbsp; Release to jump'
+  else if(g.stand<0&&!g.boosted&&!g.respawn)tip=touch?'<b>Tap</b> for a tail flick':'<b>Space</b> Tail flick &nbsp; · &nbsp; <b>WASD</b> Steer'
+  else if(g.stand>=0&&g.furthest<3)tip=touch?'<b>Hold anywhere</b> to charge · Slide to aim':'Hold <b>Space</b> or click to charge &nbsp; · &nbsp; <b>A</b> <b>D</b> Aim'
+  else if(g.stand>=0&&g.pads[g.stand].boost)tip='<b>Spring launch</b> · Extra distance!'
+  set('tutorial',tip);show('meter',g.holding);show('range',g.holding)
+  if(g.holding){
+    const q=power(g),pred=predict(g)
+    const hit=pred.pad&&pred.pad.i!==g.stand
+    $('meter').firstElementChild.style.width=q*100+'%'
+    $('meter').firstElementChild.style.background=hit?'#98e1bb':'#e6ba81'
+    set('range',hit?'Release':Math.round(q*100)+'%')
+  }
+}
+function input(){
+  window.addEventListener('resize',()=>stage.resize(data.quality))
+  window.addEventListener('blur',()=>{if(mode==='play'&&!panel)pause();cancel()})
+  document.addEventListener('visibilitychange',()=>audio.background(document.hidden))
+  window.addEventListener('keydown',e=>{
+    if(e.repeat)return
+    if(['ArrowUp','ArrowDown'].includes(e.code)&&(panel||mode==='home')&&document.activeElement?.tagName!=='INPUT'){
+      e.preventDefault()
+      const list=Array.from(document.querySelectorAll((panel?'#panel':'#mainmenu')+' button:not(:disabled):not(.close)'))
+      if(list.length){
+        const idx=list.indexOf(document.activeElement)
+        list[(idx+(e.code==='ArrowUp'?-1:1)+list.length)%list.length].focus()
+        audio.sound('paper',.08,1.52)
+      }
+      return
+    }
+    if(e.code==='KeyM'){toggleAudio();return}
+    if(e.code==='Escape'||e.code==='KeyP'){
+      if(panel)close()
+      else if(mode==='play')pause()
+      else if(mode==='movie')end()
+      return
+    }
+    if((e.code==='Space'||e.code==='Enter')&&document.activeElement?.tagName==='BUTTON')return
+    if(e.code==='Enter'||e.code==='Space'){
+      e.preventDefault();audio.start()
+      if(mode==='intro')play()
+      else if(mode==='end')$('next').click()
+      else if(mode==='movie')end()
+      else if(!panel&&mode==='home')$('start').click()
+      else if(!panel&&mode==='play'&&e.code==='Space')hold(g)
+      return
+    }
+    if(mode!=='play'||panel)return
+    if(e.code==='KeyR')retry()
+    keys.add(e.code)
+  })
+  window.addEventListener('keyup',e=>{
+    keys.delete(e.code)
+    if(mode==='play'&&!panel&&e.code==='Space')release(g)
+  })
+  const canvas=$('game')
+  canvas.onpointerdown=e=>{
+    if(e.button!==0||mode!=='play'||panel||pointer)return
+    audio.start()
+    pointer={id:e.pointerId,x:e.clientX,aim:g.aim};canvas.setPointerCapture(e.pointerId);hold(g)
+  }
+  canvas.onpointermove=e=>{
+    if(pointer?.id!==e.pointerId||!g.holding)return
+    g.aim=clamp(pointer.aim+(e.clientX-pointer.x)/Math.min(330,innerWidth*.33),-1.48,1.48)
+  }
+  canvas.onpointerup=e=>{if(pointer?.id===e.pointerId){pointer=null;release(g)}}
+  canvas.onpointercancel=()=>cancel()
+  canvas.oncontextmenu=e=>e.preventDefault()
+}
+const pressed=(a,b)=>Number(keys.has(a)||keys.has(b))
+function frame(now){
+  const dt=Math.min(.074,Math.max(0,(now-last)/1000));last=now
+  if(!panel||mode==='home'||mode==='intro'){
+    clock+=dt;elapsed+=dt
+    if(mode==='play'){
+      accum+=dt
+      const x=pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft')
+      const y=pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown')
+      const time=g.t
+      while(accum>=step){tick(g,x,y);accum-=step}
+      for(const p of g.pads){
+        const distance=p.s-g.s
+        if(distance>16||distance<1||p.i<=g.furthest)continue
+        const rate=p.event==='knife'?3.8:p.event==='gull'?1.25:0
+        if(rate&&Math.floor(time*rate/6.283+.65)!==Math.floor(g.t*rate/6.283+.65)){
+          audio.sound(p.event==='knife'?'knife':'gull',.34*(1-distance/16),.96+Math.random()*.08,(p.x-g.x)/6)
+        }
+      }
+      effects();hud()
+    }else if(mode==='movie')movie()
+  }
+  stage.update(g,clock,dt,mode,elapsed,data.skin,data.reduced)
+  if(!ready){show('splash',false);ready=true}
+  requestAnimationFrame(frame)
+}
+async function boot(){
+  await document.fonts.load('32px "Anton"')
+  stage=await createStage($('game'),data.quality)
+  buttons();input();home();show('interface')
+  requestAnimationFrame(frame)
+}
+boot().catch(err=>{
+  console.error(err)
+  $('status').textContent='Could not load the game. Check WebGL 2 and reload.'
+})

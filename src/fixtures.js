@@ -22,8 +22,8 @@ function sign(g,label,y,w,color){
   const c=canvas.getContext('2d')
   c.fillStyle=color;c.beginPath();c.roundRect(0,0,768,192,34);c.fill()
   c.strokeStyle='#fff6cf';c.lineWidth=7;c.beginPath();c.roundRect(12,12,744,168,26);c.stroke()
-  c.fillStyle='#fff6cf';c.font='126px "Luckiest Guy"';c.textAlign='center';c.textBaseline='middle'
-  c.fillText(label,384,113,690)
+  c.fillStyle='#fff6cf';c.font='112px "Anton"';c.textAlign='center';c.textBaseline='middle'
+  c.fillText(label,384,96,690)
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace
   const m=solid(g,new T.PlaneGeometry(w,w/4),0xffffff,0,y,.1,{map,emissive:0xffffff,emissiveMap:map,emissiveIntensity:.25})
   m.castShadow=false

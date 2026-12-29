@@ -1,0 +1,178 @@
+import * as T from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {lens} from './light.js'
+import {deck,hook} from './fixtures.js'
+import {preloadProps} from './props.js'
+import {buildWorld,loadScenery} from './world.js'
+import {effects} from './fx.js'
+import {power,clamp} from './sim.js'
+
+const PI=Math.PI,V=T.Vector3,lerp=T.MathUtils.lerp
+const ease=x=>{x=clamp(x,0,1);return x*x*(3-2*x)}
+const mix=(a,b,k)=>a+(b-a)*k
+function rig(model){
+  const wave={value:0},amt={value:0}
+  model.traverse(m=>{
+    if(!m.isMesh)return
+    m.castShadow=m.receiveShadow=true
+    const skin=(shader)=>{
+      shader.uniforms.phase=wave;shader.uniforms.bend=amt
+      shader.vertexShader='uniform float phase, bend;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      vec3 transformed=vec3(position);
+      float tail=smoothstep(-.47,1.05,position.z);
+      transformed.x+=sin(phase-position.z*3.4)*bend*tail;
+      transformed.z-=tail*bend*.12;
+      transformed.y+=tail*cos(phase-position.z*3.4)*bend*.17;
+      `)
+    }
+    m.material.forceSinglePass=true;m.material.onBeforeCompile=skin
+    m.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
+    m.customDepthMaterial.onBeforeCompile=skin
+  })
+  model.rotation.order='YXZ'
+  return {model,wave,amt}
+}
+export async function createStage(canvas,quality){
+  const graphics=lens(canvas),{scene,camera,light,resize,render}=graphics
+  resize(quality)
+  const loader=new GLTFLoader()
+  const load=async name=>(await loader.loadAsync('./models/'+name+'.glb')).scene
+  const [salmon,goldfish,chef]=await Promise.all([load('salmon'),load('fish'),load('chef'),preloadProps(),loadScenery()])
+  const fish=[rig(salmon),rig(goldfish)]
+  chef.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true})
+  const bobber=hook()
+  const fx=effects(scene)
+  scene.add(chef,salmon,goldfish,bobber)
+  const worlds=new Map()
+  let world,moveWorld,moveDeck,shake=0,impact=0,tail=0,follow=0,look=new V(),ang=0,lastS=0
+  const pos=new V(),target=new V()
+  function reset(g){
+    fx.clear()
+    if(world)scene.remove(world)
+    light(g.chapter)
+    if(!worlds.has(g.chapter)){
+      const stage=new T.Group()
+      const scenery=buildWorld(stage,g.chapter,g.pads.at(-1).s)
+      const pads=deck(stage,g)
+      worlds.set(g.chapter,[stage,scenery,pads])
+    }
+    ;[world,moveWorld,moveDeck]=worlds.get(g.chapter)
+    scene.add(world)
+    follow=shake=impact=tail=ang=lastS=0
+  }
+  function event(g,e){
+    const x=g.x,y=g.y+.14,z=-g.s
+    if(e.type==='jump'){fx.burst(x,y,z,'water',14);shake=.03}
+    if(e.type==='land'){impact=.25;shake=.125;fx.burst(x,y,z,'water',e.p.save?53:18)}
+    if(e.type==='tail'){fx.burst(x,y,z,'water',36);tail=.43;shake=.08}
+    if(e.type==='token')fx.burst(x,y+1,z,'gold',43)
+    if(e.type==='smash'){fx.burst(e.p.x+1,y,-e.p.s-.8,'smash',36);shake=.23}
+    if(e.type==='hit'){shake=.32;fx.burst(x,y,z,'hit',24)}
+    if(e.type==='fall'){fx.burst(x,-3.22,z,'water',68);shake=.18}
+    if(e.type==='win'){fx.burst(x,y+2,z,'confetti',120)}
+  }
+  function update(g,t,dt,mode,modeTime,skin,reduced){
+    const title=mode==='home'||mode==='intro', movie=mode==='movie'||mode==='end'
+    const portrait=camera.aspect<.9, ratio=camera.aspect
+    const spring=1-Math.exp(-dt*8)
+    const motion=reduced?0:1
+    shake*=Math.exp(-dt*11);impact=Math.max(0,impact-dt);tail=Math.max(0,tail-dt)
+    moveWorld(t,dt);moveDeck(g,t)
+    const {model:hero,wave,amt}=fish[skin]
+    fish.forEach(({model},i)=>model.visible=i===skin)
+    const q=power(g),air=g.stand<0
+    wave.value+=dt*(air?18:g.holding?12:4)
+    amt.value=air?.32:g.holding?.13+.18*q:.052
+    hero.scale.set(1,1-impact*.8,1-.16*q)
+    const ground=skin?.405:.155
+    const pitch=air?Math.atan2(g.vy,Math.hypot(g.vs,g.vx)+3)*.84:0
+    const side=skin?.73:1.34
+    const roll=air?.11*Math.sin(t*16):side-.87*q
+    const pressed=skin?.4:.245
+    const yaw=air?-Math.atan2(g.vx,g.vs): -g.aim
+    ang+=Math.atan2(Math.sin(yaw-ang),Math.cos(yaw-ang))*(1-Math.exp(-dt*17))
+    hero.position.set(g.x,g.y+ground+(air?.15:q*(pressed-ground))+.015*Math.sin(6*t),-g.s)
+    hero.rotation.set(pitch,ang,roll+(tail>0?2*PI*ease(tail/.43):0),'YXZ')
+    chef.visible=false;bobber.visible=false
+    let fov=51,offsetX=0,offsetY=0,focus=0
+    if(title){
+      const intro=mode==='intro'
+      const pan=Math.sin(t*.41)*.045*motion
+      const angle=.93+pan
+      const radius=portrait?3.45:3.38
+      const h=skin?.48:.206
+      hero.rotation.set(.013,2.78+pan*.8,skin?-.21:-.66+.04*Math.sin(t*2),'YXZ')
+      hero.position.set(0,h-.003+.008*Math.sin(t*4),0)
+      hero.scale.setScalar(1.14)
+      amt.value=.061
+      pos.set(radius*Math.sin(angle),skin?1.39:1.56,radius*Math.cos(angle))
+      target.set(0,h,0)
+      fov=portrait?2*Math.atan(1.41/ratio/3.6)*180/PI:clamp(2*Math.atan(2.57/ratio/3.6)*180/PI,26,53)
+      offsetX=portrait?0:-.193;offsetY=portrait?(intro?.23:.011):-.012
+      if(intro){
+        chef.visible=g.chapter===0
+        chef.position.set(-3.35,-1.93,-3.78)
+        chef.rotation.set(0,.85,.04*Math.sin(t*3))
+        chef.scale.setScalar(1.8)
+        if(chef.visible){target.y=.9;pos.y=1.25;fov+=12;offsetY=portrait?.24:0}
+      }
+      camera.position.copy(pos);look.copy(target);camera.fov=fov;ang=hero.rotation.y
+      focus=pos.distanceTo(hero.position)
+    }else if(movie){
+      const s=g.pads.at(-1).s,final=g.chapter===2
+      const a=modeTime
+      const landing=1-ease(a/1.05)
+      hero.rotation.set(.12*Math.sin(t*5),2.69,side*.55,'YXZ')
+      hero.position.set(g.x*landing,ground+.08,-s+(pClamp(g.s,s))*landing)
+      const waterline=-3.48
+      if(final){
+        const jump=ease((a-.65)/1.1)
+        const pull=ease((a-4.3)/.83)
+        const bob=Math.sin(t*4)*.049
+        hero.position.set(lerp(0,4.95,jump)+pull*1.1,lerp(.34,waterline+.13,jump)+Math.sin(jump*PI)*1.48+bob,-s+.35)
+        hero.rotation.set(.6*Math.sin(jump*PI*2),-1.33+pull*.32,.02,'YXZ')
+        amt.value=.19+pull*.11
+        bobber.visible=a>1.75&&a<5.12
+        bobber.position.set(6.02+pull,waterline+.19+bob+4*(1-ease((a-2.28)/.82)),-s+.55)
+        chef.visible=true
+        chef.position.set(2.3+pull*4,.04+pull*(waterline-2.85)+Math.sin(PI*pull)*2.3,-s-1)
+        chef.rotation.set(0,1.06,-pull*2.8)
+        if(a>=5&&a-dt<5)fx.burst(6.2,-3.3,-s-1,'water',135)
+        const crane=ease((a-.6)/1.4)
+        pos.set(8.8,lerp(2.45,-1.9,crane),-s+5.8)
+        target.set(lerp(1.35,5,crane),lerp(.9,-2.75,crane),-s)
+        fov=portrait?68:46
+      }else{
+        pos.set(2.9,1.46,-s+3.5);target.set(0,.65,-s)
+        fov=portrait?63:38
+      }
+      camera.position.lerp(pos,spring*.64);look.lerp(target,spring*.64);camera.fov=mix(camera.fov,fov,spring)
+    }else{
+      const fast=Math.hypot(g.vx,g.vs)
+      const hardCut=modeTime<.05||Math.abs(lastS-g.s)>8
+      const padY=g.pads[g.stand]?.y??.4
+      follow=mix(follow,padY,1-Math.exp(-dt*4))
+      const lift=clamp(g.y-follow,0,5)
+      const ahead=g.holding?Math.sin(g.aim)*2.3:0
+      const dist=portrait?7.45:5.95
+      pos.set(g.x*.82+ahead*.34+(g.holding?(portrait?1.05:2.28):0),follow+(portrait?6.5:5.16)+lift*.4+motion*Math.sin(t*3.8)*.018,-g.s+dist)
+      target.set(g.x*.69+ahead,follow+.16+lift*.33,-g.s-(portrait?3.32:4.45))
+      const smooth=hardCut?1:1-Math.exp(-dt*9)
+      camera.position.lerp(pos,smooth);look.lerp(target,smooth)
+      camera.position.x+=motion*shake*(Math.random()-.5)
+      camera.position.y+=motion*shake*(Math.random()-.5)
+      fov=(portrait?67:54)+motion*(clamp(fast-4,0,10)*.5+tail*8)
+      camera.fov=mix(camera.fov,fov,smooth)
+    }
+    lastS=g.s
+    camera.lookAt(look)
+    if(offsetX||offsetY)camera.setViewOffset(innerWidth,innerHeight,offsetX*innerWidth,offsetY*innerHeight,innerWidth,innerHeight)
+    else camera.clearViewOffset()
+    camera.updateProjectionMatrix()
+    fx.update(g,t,dt,mode==='play',hero.rotation.y)
+    if(movie)fx.shadow.visible=false
+    render(g.s,focus)
+  }
+  return {reset,update,event,resize}
+}
+function pClamp(a,b){return clamp(b-a,-3,3)}
