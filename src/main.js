@@ -39,7 +39,7 @@ import { chapters } from './story.js'
 import { createStage } from './stage.js'
 import { soundtrack } from './audio.js'
 
-// Decode the six menu-only pictures while the GPU programs warm up.
+// Fetch optional pictures at low priority alongside the 3D models.
 // Offline CSS already holds a complete copy of every image.
 function warmMenus() {
   if (import.meta.env.MODE !== 'offline') {
@@ -48,11 +48,18 @@ function warmMenus() {
       query: '?url',
       import: 'default',
     })
-    for (const src of Object.values(images)) {
+    for (const [path, src] of Object.entries(images)) {
       const img = new Image()
+      const name = path.split('/').pop().split('.')[0]
+      const pending = 'loading-' + name
+      if (['kitchen', 'market', 'pier'].includes(name)) document.body.classList.add(pending)
       img.fetchPriority = 'low'
       img.src = src
-      void img.decode().catch(() => {})
+      // Keep the embedded print if the full picture is late or missing.
+      void img
+        .decode()
+        .then(() => document.body.classList.remove(pending))
+        .catch(() => {})
     }
   }
   for (const name of [
@@ -1111,12 +1118,12 @@ async function boot() {
   // Type is cosmetic. Neither a late font nor a failed download should
   // delay the first frame or block the playable 3D menu.
   void document.fonts.load('32px "Anton"').catch(() => {})
+  warmMenus()
   await prepareAssets((ratio) => {
     const value = Math.floor(ratio * 90) + '%'
     $('progress').style.width = value
     $('percent').textContent = value
   })
-  warmMenus()
   stage = await createStage($('game'), data.quality)
   // Warm the shadow, bloom, reconstruction and guide programs before the
   // first click. Yield between draws so the loader can still paint.

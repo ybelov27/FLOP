@@ -98,7 +98,7 @@ node art/ink.mjs
 node art/icons.mjs
 ```
 
-The chapter stills in [src/ui](../src/ui/) use the game's 3D scenes with cameras and lighting set up for the menu. The market sailboat was repositioned for this shot. The browser crops the same images into vertical chapter panels or wide strips on a phone. The fish locker uses the live game models.
+The chapter stills in [src/ui](../src/ui/) use the game's 3D scenes with cameras and lighting set up for the menu. The market sailboat was repositioned for this shot. The browser crops the same images into vertical chapter panels or wide strips on a phone. After replacing a chapter still, run `node art/chapter-previews.mjs` to update the embedded previews shown while larger images download. The fish locker uses the live game models.
 
 ## Art credits
 

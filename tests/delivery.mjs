@@ -35,7 +35,8 @@ async function check(test) {
         const bytes = await response.body()
         return route.fulfill({ status: 200, body: bytes.subarray(0, -20) })
       }
-      if (test === 'optional' && /anton-latin|cover\.webp/.test(url)) return route.abort('failed')
+      if (test === 'optional' && /anton-latin|cover\.webp|assets\/pier-.*\.webp/.test(url))
+        return route.abort('failed')
       return route.continue()
     })
     await page.goto(base.href, { waitUntil: 'domcontentloaded' })
@@ -56,6 +57,25 @@ async function check(test) {
       assert.ok(files.includes('models/chef.glb'))
       assert.ok(!files.includes('models/salmon.glb'))
       assert.ok(!files.some((url) => url.endsWith('.webp')))
+    }
+    if (test === 'normal' || test === 'optional') {
+      await page.click('#chapters')
+      const pier = page.locator('#level2 .landscape')
+      if (test === 'optional') {
+        const preview = await pier.evaluate(async (el) => {
+          const style = getComputedStyle(el, '::before')
+          const image = new Image()
+          image.src = style.backgroundImage.slice(4, -1).replace(/^["']|["']$/g, '')
+          await image.decode()
+          return [image.src.startsWith('data:image/webp'), image.naturalWidth, style.opacity]
+        })
+        assert.deepEqual(preview, [true, 256, '1'])
+      } else {
+        await page.waitForFunction(
+          () => getComputedStyle(document.querySelector('#level2 .landscape'), '::before').opacity === '0',
+        )
+      }
+      await page.click('#close')
     }
     await page.click('#start')
     await page.click('#go')

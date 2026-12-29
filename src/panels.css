@@ -242,14 +242,17 @@ body[data-panel='chapters'] #panel {
 }
 #level0 {
   --art: url('./ui/kitchen.webp');
+  --print: url('./ui/kitchen-preview.webp?inline');
   --focal: 53%;
 }
 #level1 {
   --art: url('./ui/market.webp');
+  --print: url('./ui/market-preview.webp?inline');
   --focal: 62%;
 }
 #level2 {
   --art: url('./ui/pier.webp');
+  --print: url('./ui/pier-preview.webp?inline');
   --focal: 49%;
 }
 .landscape,
@@ -265,6 +268,21 @@ body[data-panel='chapters'] #panel {
   transition:
     scale 0.65s var(--ease),
     filter 0.4s;
+}
+/* Cover a partially decoded image with the same crop until it is ready. */
+.landscape::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--print) center / cover;
+  background-position: inherit;
+  opacity: 0;
+  transition: opacity 0.32s;
+}
+body.loading-kitchen #level0 .landscape::before,
+body.loading-market #level1 .landscape::before,
+body.loading-pier #level2 .landscape::before {
+  opacity: 1;
 }
 .destination:disabled .landscape {
   filter: grayscale(0.6) saturate(0.95) brightness(0.74);
