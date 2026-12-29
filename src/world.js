@@ -497,20 +497,89 @@ function restaurantShell(stage, count) {
       }
     }
   }
-  box('plaster', 0x817867, 0, 4.25, end, 27, 15.51, .39)
-  for (let i = -1; i <= 1; i++) put('plane', 'glaze', 0xd3c8ae, i * 8, -.29, end + .22, 8, 8, 1)
-  box('iron', 0x282b2b, 0, .85, end + .29, 9.1, 8.82, .69)
+  // Leave a physical opening in the wall for the two-way service doors.
+  box('plaster', 0x817867, 0, 8.54, end, 27, 7.19, .39)
+  box('iron', 0x282b2b, 0, 5.06, end + .29, 9.1, .39, .69)
   for (const s of sides) {
-    const x = s * 2.13
-    box('paint', 0x365958, x, .68, end + .63, 4.19, 8.41, .35)
-    box('metalSheet', 0xc7c0b2, x, -2.69, end + .84, 4.12, 1.42, .09)
-    box('metalSheet', 0xc7c0b2, x, .34, end + .84, 4.12, .71, .09)
-    box('iron', 0x1c2624, x, 2.41, end + .84, 1.91, 2.42, .17)
-    put('plane', 'frosted', 0xffe8c3, x, 2.41, end + .94, 1.61, 2.09, 1)
+    box('plaster', 0x817867, s * 8.89, .73, end, 9.22, 8.51, .39)
+    put('plane', 'glaze', 0xd3c8ae, s * 8.28, -.29, end + .22, 8, 8, 1)
+    box('iron', 0x282b2b, s * 4.42, .69, end + .29, .32, 8.49, .69)
     line('iron', 0x9c8568, [s * 5.28, -3.49, end + .64], [s * 5.28, 11.43, end + .64], .094)
+    for (const y of [-2.65, .57, 4.12]) {
+      tube('metalSheet', 0xc7bfb4, s * 4.26, y, end + .64, .112, .57)
+    }
   }
   box('iron', 0x182321, 0, 6.1, end + .52, 3.87, 1.19, .43)
   put('plane', 'exit', 0xffffff, 0, 6.1, end + .76, 3.65, 1.02, 1)
+}
+
+function deliveryDoors(stage) {
+  const { group, length, box, put, flush, materials, animate } = stage
+  const end = -length - 15
+  flush()
+  const doors = sides.map(s => {
+    const pivot = new T.Group()
+    pivot.name = 'Delivery hinge'
+    pivot.position.set(4.26 * s, 0, end + .61)
+    const x = -2.13 * s
+    box('paint', 0x365958, x, .68, 0, 4.25, 8.36, .32)
+    box('iron', 0x1c2624, -4.218 * s, .68, 0, .09, 8.36, .364)
+    for (const face of sides) {
+      box('metalSheet', 0xc7c0b2, x, -2.69, .182 * face, 4.14, 1.42, .061)
+      box('metalSheet', 0xc7c0b2, x, .34, .182 * face, 4.14, .71, .061)
+      box('iron', 0x1c2624, x, 2.41, .188 * face, 1.91, 2.42, .17)
+      put('plane', 'frosted', 0xffe8c3, x, 2.41, .29 * face, 1.61, 2.09, 1, 0, face === 1 ? 0 : PI)
+    }
+    flush(pivot)
+    group.add(pivot)
+    return pivot
+  })
+
+  // Reuse Porto Limone's actual awning, fruit, greenery and window meshes.
+  // Hide this small exterior set while the doors are shut.
+  const outside = new T.Group()
+  outside.name = 'Porto Limone loading bay'
+  outside.position.set(-4.08, -2.37, end + .78)
+  outside.rotation.y = -PI / 2
+  marketAssets(stage)
+  marketHouse(stage, -1, 0, 0, 'fruit')
+  fruitStall(stage, -1, 0, 0)
+  marketHouse(stage, -1, -12, 4, 'garden')
+  stage.place('planter', -9.23, -.42, -5.36, 1)
+  stage.place('olive', -9.23, .91, -5.36, 1)
+  bunting(stage, [-7.3, 7.2, -11], [-8.16, 6.9, 8], 1.65, 13)
+  box('seawall', 0xfceacc, -13.5, -.86, 0, 15.9, .88, 35)
+  flush(outside)
+  group.add(outside)
+  for (const mesh of outside.children) {
+    mesh.castShadow = false
+    mesh.receiveShadow = false
+    if (!mesh.material.isMeshStandardMaterial) continue
+    const sunlit = mesh.material.clone()
+    sunlit.onBeforeCompile = mesh.material.onBeforeCompile
+    sunlit.color.multiplyScalar(4.7)
+    mesh.material = sunlit
+  }
+  const spill = new T.Mesh(new T.PlaneGeometry(12.5, 18), new T.MeshBasicMaterial({
+    color: 0xffd592, map: materials.shade.map, transparent: true,
+    blending: T.AdditiveBlending, depthWrite: false,
+  }))
+  spill.rotation.x = -PI / 2
+  spill.position.set(.45, -3.47, end + .57)
+  const haze = new T.Mesh(new T.PlaneGeometry(18, 13), new T.MeshBasicMaterial({
+    color: 0xffe7bf, transparent: true, blending: T.AdditiveBlending, depthWrite: false,
+  }))
+  haze.position.set(-1.42, .7, end - 4.46)
+  group.add(spill, haze)
+  animate.push((t, dt, shot) => {
+    const progress = T.MathUtils.smoothstep(shot, 3.5, 4.45)
+    doors[0].rotation.y = 1.67 * progress
+    doors[1].rotation.y = -1.59 * T.MathUtils.smoothstep(shot, 3.53, 4.4)
+    outside.visible = haze.visible = spill.visible = progress > 0
+    spill.scale.x = .17 + .83 * progress
+    spill.material.opacity = .85 * progress
+    haze.material.opacity = progress * (.147 + .99 * Math.sin(progress * PI))
+  })
 }
 
 function restaurant(stage) {
@@ -616,6 +685,7 @@ function restaurant(stage) {
     }
   }
   steam(stage, steamOrigins)
+  deliveryDoors(stage)
 }
 
 function gulls({ group, length, animate, clock, rng }, count) {
@@ -908,9 +978,7 @@ function marketBridge(stage, z) {
   stonePines(stage, -10.9, 5.7, z - 2, 5)
 }
 
-function market(stage) {
-  const { length, shapes, place, shadow, materials } = stage
-  quay(stage)
+function marketAssets({ shapes, materials }) {
   const arch = new T.Shape()
   arch.moveTo(-.5, 0)
   arch.lineTo(-.5, .66)
@@ -934,6 +1002,12 @@ function market(stage) {
     ctx.fillText('2,50', 96, 76)
   })
   materials.price = new T.MeshStandardMaterial({ map: chalk, roughness: .94 })
+}
+
+function market(stage) {
+  const { length, place, shadow } = stage
+  quay(stage)
+  marketAssets(stage)
   const rows = [
     ['garden', 'cafe', 'fruit', 'dock', 'courtyard', 'fruit', 'fruit', 'dock', 'courtyard', 'cafe', 'fruit', 'garden'],
     ['dock', 'fruit', 'garden', 'fruit', 'dock', 'cafe', 'garden', 'fruit', 'dock', 'fruit', 'courtyard', 'garden'],
@@ -1209,10 +1283,10 @@ export function buildWorld(group, chapter, length) {
   if (chapter === 1) market(stage)
   if (chapter === 2) marina(stage)
   stage.flush()
-  return (t, dt, distance = 0) => {
+  return (t, dt, distance = 0, shot = 0) => {
     stage.trim(distance)
     stage.clock.value = t
-    for (const update of stage.animate) update(t, dt)
+    for (const update of stage.animate) update(t, dt, shot)
   }
 }
 
