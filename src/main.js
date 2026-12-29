@@ -4,12 +4,17 @@ import {makeController} from './controller.js'
 import {readSave, capture, resume, finish, medalCount, saveLabel, nextChapter} from './progress.js'
 import {prepareAssets,streamDetails} from './assets.js'
 import './style.css'
+import './compact.css'
 import { game, restore, tick, hold, release, step, power, predict, clamp, leadAngle, guidance } from './sim.js'
 import { chapters } from './story.js'
 import { createStage } from './stage.js'
 import { soundtrack } from './audio.js'
 
 const $=id=>document.getElementById(id)
+const cover=$('cover').querySelector('img')
+cover.onerror=()=>cover.hidden=true
+cover.onload=()=>cover.hidden=false
+if(cover.complete&&!cover.naturalWidth)cover.hidden=true
 const icons={
  eye:'<path d="M2 12 Q12 -2 22 12 Q12 26 2 12Z"/><circle cx="12" cy="12" r="3"/><path d="M3 3L21 21"/>',
  play:'<path fill="currentColor" d="M5 4Q5 2 7 3L21 11Q23 12 21 13L7 21Q5 22 5 20Z"/>',
@@ -500,7 +505,7 @@ function frame(now){
     }else if(mode==='movie')movie()
   }
   if(panel==='photo')photo.render(redraw)
-  else if((mode!=='home'||data.skin!==0||panel==='locker')&&(redraw||!panel||mode==='home'||mode==='intro'||mode==='end')){
+  else if((mode!=='home'||data.skin!==0||!cover.naturalWidth||panel==='locker')&&(redraw||!panel||mode==='home'||mode==='intro'||mode==='end')){
     stage.update(g,clock,panel&&mode==='play'?0:dt,panel==='locker'?'locker':mode,elapsed,panel==='locker'?preview:data.skin,data.reduced,mode==='play'&&race?{skin:race.skin,pose:race.at(g.t)}:null)
   }
   redraw=false
@@ -508,12 +513,14 @@ function frame(now){
   requestAnimationFrame(frame)
 }
 async function boot(){
+  // Type is cosmetic. Neither a late font nor a failed download should
+  // delay the first frame or block the playable 3D menu.
+  void document.fonts.load('32px "Anton"').catch(()=>{})
   await prepareAssets(ratio=>{
     const value=Math.floor(ratio*90)+'%'
     $('progress').style.width=value
     $('percent').textContent=value
   })
-  await document.fonts.load('32px "Anton"')
   stage=await createStage($('game'),data.quality)
   // Warm the shadow, bloom, reconstruction and guide programs before the
   // first click. Yield between draws so the loader can still paint.

@@ -1,0 +1,95 @@
+/* Let the world fill the screen while keeping controls clear of camera cutouts. */
+:root{
+  --safe-t:env(safe-area-inset-top,0px);--safe-r:env(safe-area-inset-right,0px);
+  --safe-b:env(safe-area-inset-bottom,0px);--safe-l:env(safe-area-inset-left,0px)
+}
+#interface,#hud,#photo,#movie{
+  inset:var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+  width:auto;height:auto
+}
+#overlay{
+  padding:calc(var(--safe-t) + var(--inset)) max(var(--edge),var(--safe-r) + 16px)
+    calc(var(--safe-b) + var(--inset)) max(var(--edge),var(--safe-l) + 16px);
+  overscroll-behavior:contain;grid-template-columns:minmax(0,1fr)
+}
+#panel h2{width:fit-content}
+.close{top:calc(var(--safe-t) + var(--inset));right:calc(var(--safe-r) + var(--inset))}
+@media(max-aspect-ratio:9/10), (max-height:540px){
+  /* A transform would anchor the fixed close button to the panel mid-animation. */
+  #panel{animation-name:appear}
+  body[data-panel=help] .row{display:block}
+  body[data-panel=help] .row b{display:block}
+}
+@media(max-aspect-ratio:9/10){
+  body[data-panel=help] .row{padding-block:11px}
+  #score{top:calc(var(--inset) + 36px);height:26px}
+  #photoStatus{top:calc(var(--inset) + 28px)}
+  #ghostTimer{top:100%}
+  #message{top:max(16%,101px)}
+  #callout{top:max(22%,141px)}
+}
+@media(orientation:portrait) and (max-height:680px){
+  #home{bottom:52px}
+  #help{bottom:4px}
+  #mainmenu button{font-size:17px;min-height:36px}
+}
+@media(orientation:portrait) and (max-height:780px){
+  #panel h2{font-size:32px;margin:6px 0 12px}
+  #panel .stack{margin-top:8px}
+  #panel .row,#panel .setting{padding-block:7px;font-size:14px;gap:9px}
+  #panel .primary{min-height:42px;margin:6px 0}
+  #panel p{font-size:14px;line-height:1.4}
+}
+@media(orientation:landscape) and (max-height:300px){
+  #home{top:50%}
+  #help{left:auto;right:var(--inset)}
+  #meter{bottom:51px}
+  #range{bottom:59px}
+}
+@media(orientation:landscape) and (max-height:540px){
+  #overlay{--edge:5.5vw}
+  #message{top:max(70px,13%)}
+  #callout{top:max(94px,22%)}
+  #tutorial{padding:5px 0}
+  #panel{padding-block:0}
+  #panel h2{font-size:30px;margin:4px 0 8px}
+  #panel .stack{margin-top:5px}
+  #panel .primary{margin:4px 0}
+  .ticket{padding-block:5px;margin:5px 0}
+  body[data-mode=intro] #panel{width:min(45vw,520px)}
+  body[data-panel=locker] .choice{padding-block:5px}
+
+  /* Keep the whole list in view and preserve the focus order of settings. */
+  body:is([data-panel=settings],[data-panel=help],[data-panel=results]) #overlay{background-color:#040b0e70}
+  body:is([data-panel=settings],[data-panel=help],[data-panel=results]) #panel{width:min(100%,775px)}
+  body[data-panel=settings] .stack{
+    grid-template-columns:repeat(2,minmax(0,1fr));column-gap:5vw;
+    grid-auto-flow:column;grid-template-rows:repeat(4,minmax(39px,auto)) auto
+  }
+  #renderInfo{grid-area:5 / 1 / auto / -1}
+  .setting{font-size:14px;gap:6px}
+  .setting input{min-width:0}
+  body[data-panel=help] #panel{
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:4vw
+  }
+  body[data-panel=help] #panel>p{grid-column:1/-1;margin-bottom:3px}
+  body[data-panel=help] .row{font-size:13px;padding-block:5px}
+  body[data-panel=help] #panel .stack{
+    grid-area:1 / 2 / 3;justify-items:end;padding-right:46px;align-self:center;margin:0
+  }
+  body[data-panel=help] #ok{justify-self:end;min-width:110px}
+
+  /* Story and replay controls on the left, totals on the right. */
+  body[data-panel=results] #panel{
+    display:grid;grid-template-columns:.9fr 1.1fr;column-gap:5vw;grid-auto-flow:row dense
+  }
+  body[data-panel=results] #panel>*{grid-column:1}
+  body[data-panel=results] #panel .row{grid-column:2;font-size:14px}
+  body[data-panel=results] .stack{grid-row:4/span 2}
+}
+/* With the browser bars open, keep the close button outside the scrolling text. */
+@media(orientation:portrait) and (max-height:567px), (orientation:landscape) and (max-height:319px){
+  #overlay{grid-template-rows:minmax(0,1fr);overflow:hidden}
+  #panel{max-height:100%;overflow:auto;overscroll-behavior:contain}
+  #overlay:has(.close){padding-right:calc(var(--safe-r) + var(--inset) + 50px)}
+}
