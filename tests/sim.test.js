@@ -117,3 +117,15 @@ test('a cleared hazard cannot silently reappear during takeoff',()=>{
     }
   }
 })
+
+test('held aim has a short grace window but a new direction steers instantly',()=>{
+  const g=game()
+  hold(g);g.charge=.54;release(g,1)
+  for(let i=0;i<11;i++)tick(g,1)
+  assert.equal(g.vx,0)
+  tick(g,0);tick(g,1)
+  assert.ok(g.vx>0)
+  const h=game()
+  hold(h);release(h,1)
+  tick(h,-1);assert.ok(h.vx<0)
+})

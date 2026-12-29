@@ -39,11 +39,11 @@ export function launch(g,q=power(g)){
   const speed=(2.45+7.7*q)*(spring?1.34:1)*gravity/(2*vy)
   return {vx:speed*Math.sin(g.aim),vs:speed*Math.cos(g.aim),vy}
 }
-export function release(g){
+export function release(g,heldSide=0){
   if(!g.holding || g.stand<0)return
   const impulse=launch(g)
   g.events.push({type:'jump',spring:g.pads[g.stand].boost})
-  Object.assign(g,impulse,{holding:false,stand:-1,flight:0,boosted:false,bumped:false,charge:0})
+  Object.assign(g,impulse,{holding:false,steerLock:Math.sign(heldSide),stand:-1,flight:0,boosted:false,bumped:false,charge:0})
   g.jumps++
 }
 function strikes(p,time,x,y,s){
@@ -106,6 +106,10 @@ export function tick(g,side=0,forward=0,dt=step){
     if(g.holding)g.charge+=dt
   }else{
     g.flight+=dt
+    // Releasing the aim key a frame or two after jump shouldn't move the
+    // landing. A new steering input always takes effect immediately.
+    if(Math.sign(side)!==g.steerLock||g.flight>.10)g.steerLock=0
+    if(g.steerLock)side=0
     g.vx=clamp(g.vx+side*12*dt,-15,15)
     g.vs=clamp(g.vs+forward*12*dt,-7,17)
     const oldY=g.y

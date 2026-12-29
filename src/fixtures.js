@@ -163,14 +163,15 @@ export function deck(group,g){
           for(const s of [-1,1])a.getObjectByName(s>0?'WingR':'WingL').rotation.x=s*Math.sin(g.t*10)*.47
         }
         a.visible=p.i>g.furthest
-        warn.visible=a.visible
+        warn.position.x=a.position.x
+        warn.visible=a.visible&&Math.abs(a.position.x)<p.w*.5
       })
     }
   }
-  return (g,t,shot)=>{
+  return (g,t,shot,panorama=false)=>{
     for(const pool of pools)pool.userData.time.value=t
     for(const f of animate)f(g,t,shot)
-    pieces.forEach((obj,i)=>obj.visible=shot>1&&g.chapter===2?i===pieces.length-1:g.pads[i].s>g.s-15&&g.pads[i].s<g.s+69)
+    pieces.forEach((obj,i)=>obj.visible=panorama||(shot>1&&g.chapter===2?i===pieces.length-1:g.pads[i].s>g.s-15&&g.pads[i].s<g.s+69))
   }
 }
 
