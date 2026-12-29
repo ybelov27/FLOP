@@ -163,3 +163,19 @@ body[data-panel=locker] .stack{margin-top:5px}
 body[data-panel=locker] .choice{padding:8px 0}
 body[data-panel=locker] .primary{min-height:42px}
 }
+#photo{position:fixed;inset:0;background:linear-gradient(#03080a6b,transparent 18%,transparent 72%,#04090ca8);text-shadow:0 2px 6px #000a}
+#photo.clean{visibility:hidden}
+#photo small{position:absolute;top:var(--inset);left:var(--inset);color:var(--paper)}
+#photoExit{position:absolute;top:calc(var(--inset) - 12px);right:var(--inset)}
+#photoBar,#photoStatus,#photoHint{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}
+#photoBar{bottom:calc(var(--inset) + 23px);display:flex;align-items:center;gap:6px}
+#photoSave{margin:0 8px}
+#photoMinus,#photoPlus{font-size:23px}
+#photoHint,#photoStatus{bottom:var(--inset);font-size:13px;font-weight:650}
+#photoStatus{top:var(--inset);bottom:auto}
+body[data-panel=photo] #game{cursor:grab}
+body[data-panel=photo] #game:active{cursor:grabbing}
+@media(max-width:410px){
+  #photoBar{gap:0}
+  #photoSave{min-width:120px;margin:0 2px}
+}

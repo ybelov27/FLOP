@@ -16,7 +16,7 @@ export function effects(scene){
   const tmp=new T.Object3D(),col=new T.Color(),particles=[]
   drop.count=0;scene.add(drop)
   function burst(x,y,z,type='water',n=24){
-    const palette={water:[0x3ddff9,0xe3ffff,0x97d6fc],smash:[0xffffff,0x1887ae,0xffecd1],gold:[0xff9814,0xffed4e,0xfffec2],hit:[0xff3c24,0xff9c23],confetti:[0xfc4223,0x00e5b1,0xffd63c,0x51bfff,0xfa86ce]}[type]
+    const palette={water:[0xa6cad5,0xe3ffff,0xbcdae8],smash:[0xffffff,0x1887ae,0xffecd1],gold:[0xff9814,0xffed4e,0xfffec2],hit:[0xff3c24,0xff9c23],confetti:[0xfc4223,0x00e5b1,0xffd63c,0x51bfff,0xfa86ce]}[type]
     for(let i=0;i<n;i++){
       const a=Math.random()*6.283,speed=1+Math.random()*4
       particles.push({x,y,z,vx:Math.cos(a)*speed,vz:Math.sin(a)*speed,vy:Math.random()*6+2,
@@ -48,7 +48,7 @@ export function effects(scene){
       if(p.life<0){particles.splice(i,1);continue}
       p.vy-=dt*(p.type==='confetti'?8:18)
       p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt
-      const r=p.size*Math.min(1,p.life*5)
+      const r=p.size*Math.min(1,p.life*5)*(p.type==='water'?.44:1)
       tmp.position.set(p.x,p.y,p.z)
       tmp.rotation.set(t*9,i,t*14)
       tmp.scale.set(r,p.type==='water'?r*1.7:r,p.type==='water'?r:r*.16)
@@ -85,5 +85,5 @@ export function effects(scene){
     for(const m of target.children)m.material.color.set(safe?0x41ffb4:0xff502a).multiplyScalar(1.7)
     target.scale.setScalar(1+.05*Math.sin(t*10))
   }
-  return {burst,update,clear(){particles.length=0},shadow}
+  return {burst,update,clear(){particles.length=0},shadow,hideGuide(){guide.visible=target.visible=false}}
 }

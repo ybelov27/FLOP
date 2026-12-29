@@ -164,13 +164,15 @@ export function lens(canvas) {
     s.base.value.set(sunset?0xffac77:0xc0f3ff)
     s.light.value.copy(dir)
   }
-  function resize(q=quality){
+  function resize(q=quality,photo=false){
     quality=q
     maxQuality=q==='native'||q==='high'
     const w=Math.max(innerWidth,1),h=Math.max(innerHeight,1)
     camera.aspect=w/h;camera.updateProjectionMatrix()
     const limit=q==='native'?8294400:q==='high'?4400000:q==='balanced'?2800000:1400000
-    const pixelRatio=Math.min(devicePixelRatio,Math.sqrt(limit/(w*h)))
+    const pixelRatio=photo
+      ?Math.min(Math.sqrt(limit/(w*h)),Math.max(Math.min(devicePixelRatio,1.5),1920/Math.max(w,h)))
+      :Math.min(devicePixelRatio,Math.sqrt(limit/(w*h)))
     renderer.setPixelRatio(pixelRatio); renderer.setSize(w,h,false)
     const out=renderer.getDrawingBufferSize(new T.Vector2())
     const scale=q==='native'?1:Math.min(q==='high'?1:q==='balanced'?.77:.59,Math.sqrt((q==='high'?2350000:q==='eco'?680000:1330000)/(out.x*out.y)))

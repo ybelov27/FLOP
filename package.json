@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "test": "node --test tests/*.test.js",
     "test:browser": "node tests/browser.mjs",
-    "test:continue": "node tests/continue.mjs"
+    "test:continue": "node tests/continue.mjs",
+    "test:photo": "node tests/photo.mjs",
+    "test:audio": "node tests/audio.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^6.0.0",

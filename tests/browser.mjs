@@ -69,6 +69,11 @@ try{
   assert.deepEqual(save.records.map(r=>r.gold),[3,3,3])
   await press('#wardrobe');await press('#skin1');console.log(await mode());await step(1)
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('flop-v1')).skin),1)
+  await press('#skin2');await step(2)
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('flop-v1')).skin),2)
+  await press('#done')
+  await press('#start')
+  assert.match(await page.textContent('#panel'), /Sumi grew up/)
   assert.deepEqual(errors,[])
   console.log('Campaign passed',save.records)
 }finally{await browser.close()}

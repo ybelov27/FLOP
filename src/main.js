@@ -1,3 +1,4 @@
+import {createPhoto} from './photo.js'
 import {makeController} from './controller.js'
 import {readSave, capture, resume, finish, medalCount, saveLabel, nextChapter} from './progress.js'
 import {onAssetProgress} from './assets.js'
@@ -9,6 +10,7 @@ import { soundtrack } from './audio.js'
 
 const $=id=>document.getElementById(id)
 const icons={
+ eye:'<path d="M2 12 Q12 -2 22 12 Q12 26 2 12Z"/><circle cx="12" cy="12" r="3"/><path d="M3 3L21 21"/>',
  play:'<path fill="currentColor" d="M5 4Q5 2 7 3L21 11Q23 12 21 13L7 21Q5 22 5 20Z"/>',
  sound:'<path d="M3 9H7L12 5V19L7 15H3Z M16 9Q19 12 16 15 M19 5Q25 12 19 19"/>',
  muted:'<path d="M3 9H7L12 5V19L7 15H3Z M16 9L22 15 M22 9L16 15"/>',
@@ -52,13 +54,14 @@ let stage,g=game(),mode='loading',panel='',before='',clock=0,elapsed=0,accum=0,p
 let last=0,ready=false,previousShotTime=0,frames=0,measureStart=0
 let redraw=false, aimOffset=0, safeBefore=false
 const keys=new Set()
-let usingPad=false, padHeld=false
+let usingPad=false, padHeld=false, lastSide=0
 function padActivity(active=true){
   if(usingPad===active)return
   usingPad=active
   document.body.dataset.input=active?'pad':''
 }
 function gameBack(){
+  if(panel==='photo'){photo.close();return}
   if(panel)close()
   else if(mode==='play')pause()
   else if(mode==='movie')end()
@@ -70,6 +73,7 @@ function menuList(){
   return []
 }
 function navigate(dx,dy){
+  if(panel==='photo'){photo.adjust(dx*.16,-dy*.09);return}
   const list=menuList()
   if(!list.length)return
   const active=document.activeElement
@@ -88,8 +92,9 @@ const pad=makeController({
   playing:()=>mode==='play'&&!panel,
   activity:()=>padActivity(),
   confirm:down=>{
+    if(panel==='photo'){if(down)photo.capture();return}
     if(!down){
-      if(padHeld&&mode==='play'&&!panel)release(g)
+      if(padHeld&&mode==='play'&&!panel)release(g,lastSide)
       padHeld=false
       return
     }
@@ -125,7 +130,22 @@ function toggleAudio(){
 }
 function soundIcon(){set('audio',icon(data.sound?'sound':'muted'));$('audio').setAttribute('aria-label',data.sound?'Mute sound':'Enable sound')}
 function bind(id,action){$(id).onclick=()=>{audio.start();audio.sound('paper',.25,.89+Math.random()*.18);action();$(id)?.blur()}}
+const photo=createPhoto({
+  draw:(pose,onImage)=>stage.photograph(g,data.skin,data.quality,pose,clock,onImage),
+  leave:()=>{redraw=true;pause()},
+  click:()=>audio.sound('paper',.54,1.43)
+})
+function openPhoto(){
+  if(mode!=='play')return
+  cancel();panel='photo';before=''
+  show('overlay',false)
+  document.body.dataset.panel=panel
+  audio.quiet(true)
+  set('photoHint',usingPad?'D-pad to orbit · A to save':touch?'Drag to orbit · Pinch to zoom':'Drag to orbit · Scroll to zoom')
+  photo.show(g.stand<0?.20:data.skin===1?.61:.99)
+}
 function buttons(){
+  set('photoExit',icon('close'));set('photoClean',icon('eye'))
   soundIcon()
   for(const id of ['pause','reset','tips'])set(id,icon(id==='tips'?'help':id))
   $('help').insertAdjacentHTML('afterbegin',icon('help'))
@@ -136,7 +156,7 @@ function buttons(){
   bind('help',help);bind('tips',help);bind('skip',end)
 }
 function cancel(){
-  keys.clear();pointer=null;padHeld=false
+  keys.clear();pointer=null;padHeld=false;lastSide=0
   if(g.holding&&data.assist)g.aim=0
   g.holding=false;g.charge=0;safeBefore=false
 }
@@ -194,8 +214,8 @@ function retry(){
 function pause(){
   saveRun()
   const msg=!hasStorage?'Storage unavailable · This session only':g.checkpoint?'Saved at '+saveLabel(data,g.chapter):'Game menu'
-  modal('pause','<small>'+msg+'</small><h2>Paused</h2><div class="stack">'+button('resume','Resume','primary')+button('restart','Restart chapter')+button('controls','How to play')+button('pauseOptions','Settings')+button('quit','Main menu')+'</div>')
-  bind('resume',close);bind('restart',freshStart);bind('controls',help);bind('pauseOptions',settings);bind('quit',home)
+  modal('pause','<small>'+msg+'</small><h2>Paused</h2><div class="stack">'+button('resume','Resume','primary')+button('photoMode','Photo mode')+button('restart','Restart chapter')+button('controls','How to play')+button('pauseOptions','Settings')+button('quit','Main menu')+'</div>')
+  bind('resume',close);bind('photoMode',openPhoto);bind('restart',freshStart);bind('controls',help);bind('pauseOptions',settings);bind('quit',home)
 }
 function help(){
   modal('help','<small>Controls</small><h2>How to play</h2><p>Follow the platforms to the sea. Aim for the green landing ring.</p>'+rows([
@@ -363,7 +383,12 @@ function input(){
   window.addEventListener('pointerdown',()=>padActivity(false))
   window.addEventListener('keydown',e=>{
     padActivity(false)
+    if(panel==='photo'){
+      if(e.code==='Tab'||((e.code==='Space'||e.code==='Enter')&&document.activeElement?.closest('#photo')))return
+      e.preventDefault();photo.key(e);return
+    }
     if(e.repeat)return
+    if(e.code==='KeyV'&&mode==='play'&&(!panel||panel==='pause')){openPhoto();return}
     if(['ArrowUp','ArrowDown'].includes(e.code)&&(panel||mode==='home')&&document.activeElement?.tagName!=='INPUT'){
       e.preventDefault()
       navigate(0,e.code==='ArrowUp'?-1:1)
@@ -390,7 +415,7 @@ function input(){
   })
   window.addEventListener('keyup',e=>{
     keys.delete(e.code)
-    if(mode==='play'&&!panel&&e.code==='Space')release(g)
+    if(mode==='play'&&!panel&&e.code==='Space')release(g,lastSide)
   })
   const canvas=$('game')
   canvas.onpointerdown=e=>{
@@ -404,7 +429,7 @@ function input(){
     aimOffset=clamp(pointer.aim+(e.clientX-pointer.x)/Math.min(330,innerWidth*.33),-1.48,1.48)
     g.aim=clamp((data.assist?leadAngle(g):0)+aimOffset,-1.48,1.48)
   }
-  canvas.onpointerup=e=>{if(pointer?.id===e.pointerId){pointer=null;release(g)}}
+  canvas.onpointerup=e=>{if(pointer?.id===e.pointerId){pointer=null;release(g,lastSide)}}
   canvas.onpointercancel=()=>cancel()
   canvas.oncontextmenu=e=>e.preventDefault()
 }
@@ -426,6 +451,7 @@ function frame(now){
       accum+=dt
       const x=clamp(stick.x+pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft'),-1,1)
       const y=clamp(stick.y+pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown'),-1,1)
+      lastSide=x
       const time=g.t
       while(accum>=step){
         tick(g,x,y)
@@ -446,7 +472,8 @@ function frame(now){
       effects();hud()
     }else if(mode==='movie')movie()
   }
-  if((mode!=='home'||data.skin!==0||panel==='locker')&&(redraw||!panel||mode==='home'||mode==='intro'||mode==='end')){
+  if(panel==='photo')photo.render(redraw)
+  else if((mode!=='home'||data.skin!==0||panel==='locker')&&(redraw||!panel||mode==='home'||mode==='intro'||mode==='end')){
     stage.update(g,clock,panel&&mode==='play'?0:dt,panel==='locker'?'locker':mode,elapsed,panel==='locker'?preview:data.skin,data.reduced)
   }
   redraw=false

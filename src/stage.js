@@ -1,3 +1,4 @@
+import {ripples} from './ripples.js'
 import {loadAsset} from './assets.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
@@ -45,13 +46,13 @@ export async function createStage(canvas,quality){
   const thread=new T.Line(new T.BufferGeometry().setFromPoints([new V(),new V(),new V()]),new T.LineBasicMaterial({color:0xf2eee1,transparent:true,opacity:.92}))
   thread.frustumCulled=false
   scene.add(thread)
-  const fx=effects(scene)
+  const fx=effects(scene), wakes=ripples(scene)
   scene.add(chef,salmon,goldfish,koi,bobber)
   const worlds=new Map()
   let world,moveWorld,moveDeck,shake=0,impact=0,tail=0,follow=0,look=new V(),ang=0,lastS=0
   const pos=new V(),target=new V()
   function reset(g){
-    fx.clear()
+    fx.clear();wakes.clear()
     if(world)scene.remove(world)
     light(g.chapter)
     if(!worlds.has(g.chapter)){
@@ -65,6 +66,7 @@ export async function createStage(canvas,quality){
     follow=shake=impact=tail=ang=lastS=0
   }
   function event(g,e){
+    wakes.event(g,e)
     const x=g.x,y=g.y+.14,z=-g.s
     if(e.type==='jump'){fx.burst(x,y,z,'water',14);shake=.03}
     if(e.type==='land'){impact=.25;shake=.125;fx.burst(x,y,z,'water',e.p.save?53:18)}
@@ -191,6 +193,14 @@ export async function createStage(canvas,quality){
       const dist=portrait?6.98:5.15
       pos.set(g.x*.82+ahead*.34+(g.holding?(portrait?1.05:2.28):0),follow+(portrait?5.86:4.71)+lift*.4+motion*Math.sin(t*3.8)*.018,-g.s+dist)
       target.set(g.x*.69+ahead,follow+.16+lift*.33,-g.s-(portrait?3.1:3.65))
+      // Track a missed landing down to the waterline instead of leaving
+      // the splash off-screen below the flight camera.
+      const dive=clamp(-g.y/3.4,0,1)
+      pos.x=mix(pos.x,g.x,dive)
+      target.x=mix(target.x,g.x,dive)
+      pos.z=-g.s+dist*(1-.70*dive*motion)
+      target.z=-g.s-(portrait?3.1:3.65)*(1-.63*dive)
+      target.y-=3.65*dive
       const smooth=hardCut?1:1-Math.exp(-dt*9)
       camera.position.lerp(pos,smooth);look.lerp(target,smooth)
       camera.position.x+=motion*shake*(Math.random()-.5)
@@ -210,8 +220,35 @@ export async function createStage(canvas,quality){
       fx.shadow.position.y=g.y+.052
       fx.shadow.material.opacity=.78
     }
+    wakes.update(g,t,dt,movie?modeTime:0)
     render(g.s,focus)
   }
-  return {reset,update,event,resize}
+  // Save and restore the gameplay lens. The frozen subjects, water and light
+  // source stay in world space while the player orbits them.
+  const previousCamera=new T.PerspectiveCamera()
+  function photograph(g,skin,quality,pose,t,onImage){
+    moveWorld(t,0,0,0); moveDeck(g,t,0,true)
+    previousCamera.copy(camera)
+    const hero=fish[skin].model
+    const anchor=hero.position
+    const theta=hero.rotation.y+PI/2+.29+pose.yaw
+    const distance=3.32
+    const radius=distance*Math.cos(pose.pitch)
+    try{
+      if(onImage)resize('native',true)
+      camera.position.set(anchor.x+radius*Math.sin(theta),anchor.y+distance*Math.sin(pose.pitch),anchor.z+radius*Math.cos(theta))
+      camera.clearViewOffset()
+      camera.fov=2*Math.atan(1.62/(Math.min(camera.aspect,1.72)*distance*pose.zoom))*180/PI
+      camera.lookAt(anchor)
+      camera.updateProjectionMatrix()
+      fx.hideGuide()
+      render(g.s,distance)
+      if(onImage)canvas.toBlob(onImage,'image/png')
+    }finally{
+      if(onImage)resize(quality)
+      camera.copy(previousCamera)
+    }
+  }
+  return {reset,update,event,resize,photograph}
 }
 function pClamp(a,b){return clamp(b-a,-3,3)}
