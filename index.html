@@ -2,23 +2,29 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
 <title>FLOP — Fish to Go</title>
 <meta name="description" content="A runaway salmon. Three places to cause trouble. Fling Finn from the sushi bar to the sea in a 3D single-player physics game.">
 <meta name="theme-color" content="#062b3a">
 <link rel="preload" as="image" href="./cover.webp" media="(min-aspect-ratio: 91/100)">
+<link rel="preload" as="image" href="./cover-phone.webp" media="(max-aspect-ratio: 9/10)">
 <link rel="icon" href="./fish.svg">
 </head>
 <body>
 <canvas id="game" aria-label="FLOP! 3D game"></canvas>
+<picture id="cover"><source media="(max-aspect-ratio:9/10)" srcset="./cover-phone.webp"><img fetchpriority="high" src="./cover.webp" alt=""></picture>
 <div id="splash">
-  <div class="loader"><img src="./fish.svg" alt=""><b id="status">Loading</b><div><i></i></div></div>
+  <div class="loader">
+    <div id="loadLabel"><b id="status" role="status">Loading</b><b id="percent"></b></div>
+    <div class="progress"><i id="progress"></i></div>
+    <button id="reload" hidden>Reload game</button>
+  </div>
 </div>
 <div id="interface" hidden>
-  <picture id="cover"><source media="(max-aspect-ratio:9/10)" srcset="./cover-phone.webp"><img fetchpriority="high" src="./cover.webp" alt=""></picture><div id="scrim"></div>
+  <div id="scrim"></div>
   <div id="tools">
     <button id="audio" class="round" aria-label="Sound" title="Sound (M)"></button>
-    
+
     <button id="pause" class="round" aria-label="Pause" title="Pause (Esc)"></button>
   </div>
   <section id="home" hidden>

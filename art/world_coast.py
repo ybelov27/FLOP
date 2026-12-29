@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bmesh
 from mathutils import noise
-from world_kitchen import (Model, bpy, ROOT, OUT, FINISH, materials, WHITE, INOX, STEEL, CERAMIC, CARBON,
+from world_kitchen import (Model, save_library, bpy, ROOT, OUT, FINISH, materials, WHITE, INOX, STEEL, CERAMIC, CARBON,
                            BRASS, Vector, blender, pi, tau, sqrt, cos, sin, Random)
 
 rng = Random(1273)
@@ -243,7 +243,19 @@ def wood_boat():
         m.pipe(curve(s,.339),.063,'weathered',0x654b2e,6)
         for j in range(1,8):
             m.pipe([curve(s,h)[j] for h in [.164,.48,1]],.059,'weathered',0xd9bc91,5)
-    m.box(0,.409,-3.962,1.061,1.667,.145,'weathered',0x557875)
+    # A closed transom and wraparound rub rail read in the ferry close-up.
+    m.box(0,.491,-3.949,1.119,1.889,.169,'weathered',0x54726e,.024)
+    m.box(0,1.437,-3.971,1.236,.149,.195,'weathered',0xe8c9a3,.042)
+    m.box(0,.854,-4.054,1.113,.121,.093,'weathered',0xa98a61,.015)
+    for sign in [-1,1]:
+        m.box(.418*sign,.522,-4.043,.081,1.782,.082,'weathered',0xaa916b,.016)
+        for h in [.446,1.234]:
+            m.cyl(.418*sign,h,-4.096,.031,.028,'chrome',BRASS,7,'z')
+    m.pipe([(-.137,.922,-4.031),(-.128,.974,-4.141),(.129,.974,-4.141),(.137,.922,-4.031)],.027,'chrome',BRASS,8)
+    m.box(0,.607,4.045,.127,2.173,.098,'weathered',0xac8254,.013)
+    for sign in [-1,1]:
+        m.box(.765*sign,.401,-3.31,.374,.213,.37,'weathered',0xa28762,.027)
+    m.box(0,.262,-.122,1.992,.129,5.11,'weathered',0x654f3d,.038)
     for j in range(-2,3):
         m.box(j*.411,.309,-.24,.386,.11,5.56-.412*abs(j),'weathered',0xc39574,.015)
     for z,w in [(-2.42,2.641),(-.35,3.286),(1.82,2.724)]:
@@ -435,10 +447,10 @@ def sling():
 
 
 def export():
-    bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'art'/'world-coast.blend'), compress=True)
     bpy.ops.export_scene.gltf(filepath=str(OUT/'world-coast.glb'),export_format='GLB',
         export_yup=True, export_normals=True, export_vertex_color='ACTIVE', export_texcoords=True,
         export_animations=False, export_cameras=False, export_lights=False, export_materials='EXPORT')
+    save_library('world-coast')
 
 
 if __name__ == '__main__':

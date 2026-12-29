@@ -1,3 +1,4 @@
+import {loadAsset} from './assets.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {lens} from './light.js'
@@ -36,7 +37,7 @@ export async function createStage(canvas,quality){
   const graphics=lens(canvas),{scene,camera,light,resize,render}=graphics
   resize(quality)
   const loader=new GLTFLoader()
-  const load=async name=>(await loader.loadAsync('./models/'+name+'.glb')).scene
+  const load=async name=>(await loadAsset(loader, './models/'+name+'.glb')).scene
   const [salmon,goldfish,chef]=await Promise.all([load('salmon'),load('fish'),load('chef'),preloadProps(),loadScenery(),loadFixtures()])
   const fish=[rig(salmon),rig(goldfish)]
   chef.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true})

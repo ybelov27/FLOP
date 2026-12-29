@@ -1,3 +1,4 @@
+import {loadAsset} from './assets.js'
 // Playable set pieces. All dimensions are in metres, with local y=0 at the
 // landing plane. Combine each material's details in one indexed mesh so that
 // garnishes and hardware don't each add a draw call.
@@ -29,7 +30,7 @@ async function loadProps() {
   const loader = new GLTFLoader()
   const imageLoader = new THREE.TextureLoader()
   async function model(name) {
-    const { scene } = await loader.loadAsync('./models/props/' + name + '.glb')
+    const { scene } = await loadAsset(loader, './models/props/' + name + '.glb')
     scene.traverse(mesh => {
       if (!mesh.isMesh) return
       // GLTFLoader uses top-left UVs. The atlas shared with the procedurally
@@ -45,7 +46,7 @@ async function loadProps() {
     for (const suffix of colorOnly ? [''] : ['', '-n', '-r']) {
       const key = texture + suffix
       const url = './models/props/' + key + '.webp'
-      jobs.push(imageLoader.loadAsync(url).then(image => images.set(key, image)))
+      jobs.push(loadAsset(imageLoader, url).then(image => images.set(key, image)))
     }
   }
   await Promise.all(jobs)
@@ -725,7 +726,8 @@ function awning(b, w, d) {
         const curtain = Math.max(0, j - 12) / 6
         const px = x + t * span
         const trough = Math.sin(PI * v) ** 2
-        const sag = (.029 + .009 * cos(TAU * t) + .007 * sin(px * 11 + 4 * v)) * trough
+        const edgeWeight = Math.min(1, (w * .5 - Math.abs(px)) * 2)
+        const sag = (.029 + .009 * cos(TAU * t) + .007 * sin(px * 11 + 4 * v)) * trough * edgeWeight
         const hem = .206 + .42 * span * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2))
         const fold = .073 * sin(6.12 * px + i * .008) + .018 * cos(17 * px)
         const py = -.003 - sag - curtain * hem + curtain * .021 * sin(9 * px)
@@ -746,7 +748,7 @@ function awning(b, w, d) {
   }
   for (const s of sides) {
     const x = (w / 2 - .087) * s
-    b.rod('steel', 0x776957, [x, -.092, -depth + .062], [x, -.092, depth - .097], .065)
+    b.rod('steel', 0x776957, [x, -.132, -depth + .062], [x, -.132, depth - .097], .065)
     b.rod('steel', 0x938775, [-w / 2, -.113, s * (depth - .125)], [w / 2, -.113, s * (depth - .125)], .097)
     for (const t of sides) {
       const z = t * (depth - .16)
@@ -962,8 +964,10 @@ function sand(b, w, d) {
       for (let j = 0; j <= n; j++) {
         const a = j * TAU / n
         const edge = Math.min(.4, -height * .33)
-        const [x, z] = bank(a, radius + edge * .17 * sin(4 * a + height))
-        const y = height + edge * (.32 * cos(3 * a - height) + .22 * sin(5 * a)) +
+        const drift = (.5 + .5 * sin(3 * a + .68 * cos(5 * a) + phase)) ** 2
+        const tail = stone ? 0 : drift * Math.min(.93, -height)
+        const [x, z] = bank(a, radius + .26 * tail + edge * .17 * sin(4 * a + height))
+        const y = height - 1.27 * tail + edge * (.32 * cos(3 * a - height) + .22 * sin(5 * a)) +
           .012 * cos(x * 4.2 - z) * sin(z * 5.1 + x)
         const idx = row * (n + 1) + j
         p.push(x, y, z)
@@ -992,10 +996,17 @@ function sand(b, w, d) {
 
   function rock(type, pos, scale, rotation, tint) {
     const geom = models.get(type)?.clone() ?? new THREE.IcosahedronGeometry(1, 1)
+    const { position, normal } = geom.attributes
+    const outward = new THREE.Vector3()
+    const n = new THREE.Vector3()
+    for (let i = 0; i < position.count; i++) {
+      outward.fromBufferAttribute(position, i).normalize()
+      n.fromBufferAttribute(normal, i).lerp(outward, .52).normalize()
+      normal.setXYZ(i, n.x, n.y, n.z)
+    }
     geom.scale(...scale)
     const color = new THREE.Color(tint)
     const rgb = []
-    const { position } = geom.attributes
     for (let i = 0; i < position.count; i++) {
       const h = position.getY(i) / scale[1]
       const k = .78 + .27 * h
@@ -1005,21 +1016,32 @@ function sand(b, w, d) {
     b.add('basalt', white, geom, pos, rotation)
   }
 
-  const tints = [0xb6aa98, 0xd2c6ac, 0x998f82, 0xa19588, 0xe3d2b4, 0xb5b1a9, 0xb2a190]
-  // Large fractured rocks overlap the base. Smaller scree covers pockets
-  // between them and catches the surf along the waterline.
-  for (const [layer, count] of [17, 15, 21].entries()) {
-    for (let j = 0; j < count; j++) {
-      const a = (j + .38 * b.random()) * TAU / count + layer * .117
-      const [cx, z] = bank(a, [.976, 1.067, 1.145][layer] + .079 * b.random())
-      const rad = (.66 + .49 * b.random()) * w / 6
-      const ry = [.73, 1.07, 1.26][layer] * (.76 + .54 * b.random())
-      const y = [-.846, -1.97, -3.26][layer] + .27 * (b.random() - .5)
-      // The western, northern and southern banks have room to spread.
-      const x = final && Math.abs(z) < 2.61 ? Math.min(cx, 3.694 - rad) : cx
-      rock((j + layer) % 3 ? 'Granite' : 'Shale', [x, y, z], [rad, ry, rad * 1.06],
-        [b.random() * .4 - .2, b.random() * TAU, b.random() * .32 - .16], tints[j % tints.length])
-    }
+  const tints = [0xb7aa98, 0xd2c4ad, 0xb5ada2, 0xbcb2a3, 0xdfcab3, 0xbfb6aa, 0xc4b4a4]
+  // Fractured ledges at different elevations. Interleave the boulders along
+  // the shore instead of drawing a continuous wall around the playable top.
+  for (let j = 0; j < 41; j++) {
+    const a = j * 2.39996 + .11 * b.random()
+    const drift = (.5 + .5 * sin(3 * a + .68 * cos(5 * a) + phase)) ** 2
+    const large = j < 17
+    const upper = j < 29
+    const altitude = large ? -.15 - .84 * b.random() - .41 * drift
+      : upper ? -.047 - 1.9 * b.random() : -1.55 - 1.81 * b.random()
+    const shore = large ? .983 : upper ? 1.06 : 1.247
+    const [cx, z] = bank(a, shore + .14 * b.random() + .085 * drift)
+    const rad = (large ? .86 + .73 * b.random() : .35 + .51 * b.random()) * w / 6
+    const ry = large ? 1.08 + 1.29 * b.random() : .45 + .56 * b.random()
+    const y = altitude - ry * .82
+    const x = final && Math.abs(z) < 2.67 ? Math.min(cx, 3.702 - rad) : cx
+    const stretch = .76 + .53 * b.random()
+    rock(j % 2 ? 'Granite' : 'Shale', [x, y, z], [rad, ry, rad * stretch],
+      [.41 * b.random() - .2, a - .83 * b.random(), .52 * b.random() - .26], tints[j % tints.length])
+  }
+  if (final) {
+    rock('Granite', [.181, -2.526, 3.132], [1.946, 1.678, 1.294], [.13, .49, -.16], 0xb2a999)
+    rock('Shale', [1.397, -3.342, 3.76], [1.54, .86, 1.008], [-.06, -.75, .315], 0xbbb8a8)
+    rock('Shale', [-2.322, -1.744, 1.694], [1.412, 2.06, 1.492], [-.037, -.51, .083], 0x9f9a91)
+    beachGrass(b, -.016, -.054, 2.137, .67)
+    beachGrass(b, .34, -.089, 2.382, .81)
   }
   for (let j = 0; j < 44; j++) {
     const a = b.random() * TAU
@@ -1042,15 +1064,15 @@ function sand(b, w, d) {
   starfish(b, [-w * .247, -.002, d * .288], .323 * size)
 
   const shells = [models.get('Whelk'), models.get('Cockle')]
-  for (let i = 0; i < 9; i++) {
-    const a = TAU * (i + b.random() * .39) / 9
+  for (let i = 0; i < 8; i++) {
+    const a = TAU * (i + b.random() * .39) / 8
     const [x, z] = bank(a, .55 + .21 * b.random())
-    const s = (.083 + .16 * b.random()) * size
+    const s = (.065 + .102 * b.random()) * size
     const part = shells[i % 2]
     if (!part || (final && x > 1.48 && z < .65)) continue
     b.contact([x, .002, z], s * .93, s * .81, .38)
-    const y = i % 2 === 0 ? -s * .21 : .001
-    b.local([x, y, z], [0, 2 * a, .034], () => b.add('shell', i % 3 ? white : 0xe4bda1, part.clone()), s)
+    const y = i % 2 === 0 ? -s * .59 : -.001
+    b.local([x, y, z], [0, 2 * a, .034], () => b.add('shell', i % 3 ? 0xfff7ea : 0xc7a892, part.clone()), s)
   }
 }
 
@@ -1089,7 +1111,7 @@ function sink(b, w, d) {
 }
 
 function launchMark(b, w, d) {
-  const size = Math.min(1.16, Math.min(w, d) * .22)
+  const size = Math.min(1.08, Math.min(w, d) * .213)
   const mark = new THREE.Shape()
   mark.moveTo(-.52, -.08)
   mark.lineTo(0, .21)
@@ -1101,12 +1123,12 @@ function launchMark(b, w, d) {
   for (const offset of [-.19, .19]) {
     for (const under of [true, false]) {
       const shape = new THREE.ExtrudeGeometry(mark, {
-        depth: .012, bevelSize: .015, bevelThickness: .005, bevelSegments: 1,
+        depth: .008, bevelSize: .012, bevelThickness: .003, bevelSegments: 1,
       })
       const scale = size * (under ? 1.11 : 1)
       shape.rotateX(-PI / 2).scale(scale, 1, scale)
-      b.add('paint', under ? 0x863b1b : 0xfff9bf, shape,
-        [0, under ? .024 : .05, offset * size + (under ? .035 : 0)])
+      b.add('linen', under ? 0x732e1f : 0xffefcc, shape,
+        [0, under ? .022 : .038, offset * size + (under ? .027 : 0)])
     }
   }
 }

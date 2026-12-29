@@ -1,3 +1,4 @@
+import {loadAsset} from './assets.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -41,7 +42,7 @@ function arch(g,label,w){
 }
 let coinFace,rind,gullModel
 export async function loadFixtures(){
-  gullModel=(await new GLTFLoader().loadAsync('./models/herring_gull.glb')).scene
+  gullModel=(await loadAsset(new GLTFLoader(), './models/herring_gull.glb')).scene
   gullModel.traverse(m=>{if(m.isMesh){m.castShadow=m.receiveShadow=true;m.material.side=T.DoubleSide}})
   const canvas=document.createElement('canvas');canvas.width=canvas.height=512
   const ctx=canvas.getContext('2d');ctx.translate(256,256)

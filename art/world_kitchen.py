@@ -58,7 +58,6 @@ class Model:
         self.f = []
         self.n = []
         self.finishes = []
-        self.axis = []
         self.colors = []
         self.flat = []
 
@@ -362,14 +361,25 @@ def extraction():
 
 def wash_station():
     m=Model('sink')
-    m.box(0,3.866,0,7.989,.211,4.122,'alloy',INOX,.057)
+    # Two open, recessed basins with pressed-metal rims and a strainer.
+    for side in [-1,1]:
+        m.box(3.748*side,3.866,0,.493,.211,4.122,'alloy',INOX,.039)
+        m.box(0,3.866,1.737*side,7.018,.211,.654,'alloy',INOX,.039)
+    m.box(0,3.866,0,.402,.211,2.861,'alloy',INOX,.051)
     m.box(0,4.489,-1.967,7.968,1.28,.158,'alloy',STEEL)
     m.box(0,3.641,1.937,7.911,.447,.162,'alloy',WHITE)
     for sign in [-1,1]:
         x=sign*1.839
-        m.box(x,3.066,-.046,3.438,1.748,2.927,'alloy',STEEL,.195)
-        m.box(x,3.972,-.008,3.348,.091,2.798,'alloy',0x747876,.082)
-        m.box(x,4.006,-.009,3.226,.074,2.681,'glass',0x1e3036,.065)
+        m.box(x,2.272,0,3.449,.199,2.918,'alloy',0x9da5a8,.078)
+        for side in [-1,1]:
+            m.box(x+side*1.629,3.064,0,.167,1.716,2.917,'alloy',STEEL,.042)
+            m.box(x,3.064,side*1.369,3.358,1.716,.181,'alloy',STEEL,.041)
+            m.box(x+side*1.633,3.949,0,.166,.135,2.866,'chrome',INOX,.037)
+            m.box(x,3.949,side*1.361,3.279,.135,.151,'chrome',INOX,.037)
+        m.cyl(x,2.387,0,.294,.045,'chrome',INOX,18)
+        m.cyl(x,2.414,0,.218,.026,'matt',CARBON,16)
+        for j in range(-2,3):
+            m.box(x+.062*j,2.432,0,.027,.018,.268,'alloy',INOX,0)
         m.cyl(x,4.172,-1.651,.207,.4,'chrome',INOX,12)
         path=[(x,4.212,-1.651),(x,5.067,-1.651)]
         for j in range(10):
@@ -441,18 +451,24 @@ def cookware():
     m.pipe([(-1.157,.572,-.272),(-1.482,.791,-.203),(-1.482,.791,.203),(-1.157,.572,.272)],.069,'chrome',STEEL)
     m.finish()
     m=Model('bowls')
+    # Only the rolled rims of the nested bowls are exposed.
+    profile=[(.391,0),(.686,.117),(.932,.47),(1.123,1.046)]
     for j in range(3):
-        s=.971**j
-        m.turned(0,j*.188,0,[(.391*s,0),(.686*s,.117),(.932*s,.47),(1.123*s,1.046),
-            (1.136*s,1.123),(1.072*s,1.142),(.881*s,.528),(.551*s,.156)],'alloy',0xe3e6de,18)
+        y=1.046+j*.184
+        profile+=[(1.144,y+.056),(1.079,y+.096),(1.057,y+.101)]
+    profile+=[(.94,.972),(.763,.693),(.551,.556)]
+    m.turned(0,0,0,profile,'alloy',0xe3e6de,18)
     m.finish()
 
 
 def crockery():
     m=Model('plates')
+    profile=[(.562,0),(.622,.035)]
     for i in range(6):
-        x,z=rng.uniform(-.043,.043),rng.uniform(-.043,.043)
-        m.turned(x,.131*i,z,[(.562,0),(.622,.035),(.96,.181),(1.005,.243),(.955,.254),(.649,.134),(.598,.128)],'enamel',CERAMIC,16)
+        y=.131*i
+        profile+=[(.882,.156+y),(1.005,.236+y),(.955,.252+y)]
+    profile+=[(.649,.789),(.598,.783)]
+    m.turned(0,0,0,profile,'enamel',CERAMIC,16)
     m.finish()
     m=Model('cruet')
     for x,z,h,r,t in [(-.52,-.16,2.211,.304,0x202912),(.23,-.425,1.982,.311,0x482916),(.552,.27,1.481,.221,0x392615)]:
@@ -545,12 +561,99 @@ def knives():
     m.finish()
 
 
+def save_library(stem):
+    """Attach editable PBR node trees to the .blend after the GLB is written.
+
+    The game shares each WebP across its GLBs and the procedural set geometry,
+    so the individual GLBs only need normalized geometry and vertex colors.
+    """
+    source = ROOT/'art'/(stem+'.blend')
+    for name, mat in materials.items():
+        nodes, links = mat.node_tree.nodes, mat.node_tree.links
+        principled = nodes.get('Principled BSDF')
+        principled.location = (40,215)
+        nodes.get('Material Output').location = (430,210)
+        colors = nodes.new('ShaderNodeVertexColor')
+        colors.layer_name = 'Color'
+        colors.label = 'Pigment and contact shading'
+        colors.location = (-740,460)
+        links.new(colors.outputs['Color'],principled.inputs['Base Color'])
+        key = 'linen' if name == 'sailcloth' else name
+        if (OUT/'world'/(key+'.webp')).exists():
+            image_nodes=[]
+            for suffix,y in [('',225),('-n',-112),('-r',-462)]:
+                image_name = key+suffix+'.webp'
+                image = bpy.data.images.load(str(OUT/'world'/image_name),check_existing=True)
+                image.filepath = '//../public/models/world/'+image_name
+                if suffix:
+                    image.colorspace_settings.name = 'Non-Color'
+                sample = nodes.new('ShaderNodeTexImage')
+                sample.image = image
+                sample.location = (-747,y)
+                sample.width = 238
+                image_nodes.append(sample)
+            mix=nodes.new('ShaderNodeMixRGB')
+            mix.blend_type='MULTIPLY'
+            mix.inputs[0].default_value=1
+            mix.location=(-342,304)
+            links.new(colors.outputs['Color'],mix.inputs[1])
+            links.new(image_nodes[0].outputs['Color'],mix.inputs[2])
+            links.new(mix.outputs[0],principled.inputs['Base Color'])
+            normal=nodes.new('ShaderNodeNormalMap')
+            normal.location=(-337,-86)
+            normal.inputs['Strength'].default_value=.78
+            links.new(image_nodes[1].outputs['Color'],normal.inputs['Color'])
+            links.new(normal.outputs['Normal'],principled.inputs['Normal'])
+            links.new(image_nodes[2].outputs['Color'],principled.inputs['Roughness'])
+        if name == 'bulb':
+            principled.inputs['Emission Color'].default_value=(1,.439,.166,1)
+            principled.inputs['Emission Strength'].default_value=2.1
+    pieces = list(bpy.context.collection.objects)
+    for j,obj in enumerate(pieces):
+        obj.location = ((j%5)*12.8, (j//5)*-13.8, 0)
+        obj.asset_mark()
+        obj.asset_data.description='FLOP • '+obj.name+' • Workshop source with baked local occlusion'
+    scene=bpy.context.scene
+    scene.world=bpy.data.worlds.new('Soft daylight')
+    scene.world.use_nodes=True
+    scene.world.node_tree.nodes['Background'].inputs[0].default_value=(.24,.31,.36,1)
+    sun=bpy.data.lights.new('Key','SUN')
+    sun.energy=3.61
+    sun.angle=.24
+    key=bpy.data.objects.new('Key',sun)
+    bpy.context.collection.objects.link(key)
+    key.rotation_euler=(.69,-.42,-.63)
+    focus=Vector((25,-21,2.8))
+    cam=bpy.data.cameras.new('Workshop')
+    cam.type='ORTHO'
+    cam.ortho_scale=76
+    camera=bpy.data.objects.new('Workshop',cam)
+    bpy.context.collection.objects.link(camera)
+    camera.location=focus+Vector((18,-84,68))
+    camera.rotation_euler=(focus-camera.location).to_track_quat('-Z','Y').to_euler()
+    scene.camera=camera
+    scene.render.resolution_x=1600
+    scene.render.resolution_y=1300
+    scene.render.resolution_percentage=100
+    for screen in bpy.data.screens:
+        for area in screen.areas:
+            if area.type == 'VIEW_3D':
+                view = area.spaces.active
+                view.region_3d.view_location = focus
+                view.region_3d.view_distance = 57
+                view.region_3d.view_rotation = camera.rotation_euler.to_quaternion()
+                view.shading.color_type = 'VERTEX'
+                view.shading.show_cavity = True
+                view.overlay.show_floor = False
+    bpy.ops.wm.save_as_mainfile(filepath=str(source),compress=True,relative_remap=False)
+
+
 def export():
-    bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'art'/'world-kitchen.blend'),compress=True)
     bpy.ops.export_scene.gltf(filepath=str(OUT/'world-kitchen.glb'),export_format='GLB',
         export_yup=True,export_normals=True,export_vertex_color='ACTIVE',
         export_texcoords=True, export_animations=False, export_cameras=False,
         export_lights=False, export_materials='EXPORT')
+    save_library('world-kitchen')
 
 
 if __name__ == '__main__':

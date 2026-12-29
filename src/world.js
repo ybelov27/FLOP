@@ -1,3 +1,4 @@
+import {loadAsset} from './assets.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
@@ -47,7 +48,7 @@ function makeStage(group, chapter, length) {
     gold: standard({ roughness: .31, metalness: .58 }),
     iron: standard({ roughness: .39, metalness: .41 }),
     glow: standard({ emissive: 0xffb34d, emissiveIntensity: .94 }),
-    glass: standard({ roughness: .18, metalness: .15, emissive: 0x163343, emissiveIntensity: .28 }),
+    windowGlass: standard({ roughness: .16, metalness: .24, emissive: 0x163343, emissiveIntensity: .21 }),
     textile: standard({ side: T.DoubleSide }),
     leaf: standard({ side: T.DoubleSide, roughness: .65 }),
     shade: new T.MeshBasicMaterial({
@@ -144,21 +145,51 @@ function makeStage(group, chapter, length) {
     store(shape, finish, tint)
   }
   const shadow = (x, y, z, w, d) => put('plane', 'shade', 0xffffff, x, y + .007, z, w, d, 1, -PI / 2)
+  // Keep instances ordered by the far edge of their bounds. Once the entire
+  // item is behind even the widest camera shot, trim only the draw count.
+  // The GPU buffers and full bounds stay intact for a checkpoint restart.
+  const slices = []
+  const shadeCasters = new Set([
+    'paint', 'wood', 'iron', 'textile', 'linen', 'sailcloth', 'walnut', 'alloy',
+    'enamel', 'metalSheet', 'veneer', 'chrome', 'weathered', 'cloth', 'painted',
+  ])
+  if (chapter) shadeCasters.add('plaster')
   function flush(target = group) {
-    const color = new T.Color()
+    const color = new T.Color(), bounds = new T.Sphere()
     for (const { shape, finish, transforms, tints } of batches.values()) {
-      const mesh = new T.InstancedMesh(shapes[shape], materials[finish], transforms.length)
+      const geometry = shapes[shape]
+      if (!geometry.boundingSphere) geometry.computeBoundingSphere()
+      const mesh = new T.InstancedMesh(geometry, materials[finish], transforms.length)
       mesh.name = 'Scenery ' + finish + ' ' + shape
-      for (let i = 0; i < transforms.length; i++) {
-        mesh.setMatrixAt(i, transforms[i])
-        mesh.setColorAt(i, color.setHex(tints[i]))
+      const order = transforms.map((matrix, i) => {
+        bounds.copy(geometry.boundingSphere).applyMatrix4(matrix)
+        return { i, end: bounds.radius - bounds.center.z }
+      }).sort((a, b) => b.end - a.end)
+      for (let i = 0; i < order.length; i++) {
+        const id = order[i].i
+        mesh.setMatrixAt(i, transforms[id])
+        mesh.setColorAt(i, color.setHex(tints[id]))
       }
-      mesh.castShadow = ['paint', 'wax', 'wood', 'iron', 'textile', 'linen', 'sailcloth', 'walnut', 'alloy', 'enamel', 'metalSheet', 'veneer', 'chrome', 'weathered', 'botanical', 'cloth', 'painted'].includes(finish)
+      mesh.castShadow = shadeCasters.has(finish) || shape === 'model-palm-botanical'
       mesh.receiveShadow = !['glow', 'shade', 'frosted', 'contact', 'lampPool', 'bulb'].includes(finish)
       mesh.matrixAutoUpdate = false
+      mesh.computeBoundingSphere()
       target.add(mesh)
+      if (target === group || target.position.z === 0) {
+        slices.push({ mesh, end: Float32Array.from(order, item => item.end) })
+      }
     }
     batches.clear()
+  }
+  function trim(distance) {
+    const cutoff = distance - 23
+    for (const { mesh, end } of slices) {
+      let count = mesh.count
+      while (count > 0 && end[count - 1] < cutoff) count--
+      while (count < end.length && end[count] >= cutoff) count++
+      mesh.count = count
+      mesh.visible = count > 0
+    }
   }
   function rig(x, y, z, draw, update) {
     flush()
@@ -169,7 +200,7 @@ function makeStage(group, chapter, length) {
     group.add(pivot)
     animate.push((t, dt) => update(pivot, t, dt))
   }
-  return { group, length, rng, shapes, materials, animate, put, box, orb, line, tube, shadow, rig, flush, clock }
+  return { group, length, rng, shapes, materials, animate, put, box, orb, line, tube, shadow, rig, flush, clock, trim }
 }
 
 function wire(stage, a, b, sag, count, hanging) {
@@ -253,7 +284,7 @@ export function loadScenery() {
 async function loadWorldModels() {
   const textures = new T.TextureLoader(), loader = new GLTFLoader()
   async function surface(name, metalness, strength, folder = 'world') {
-    const maps = await Promise.all(['', '-n', '-r'].map(s => textures.loadAsync('./models/' + folder + '/' + name + s + '.webp')))
+    const maps = await Promise.all(['', '-n', '-r'].map(s => loadAsset(textures, './models/' + folder + '/' + name + s + '.webp')))
     for (const texture of maps) {
       texture.wrapS = texture.wrapT = T.RepeatWrapping
       texture.anisotropy = 8
@@ -266,7 +297,7 @@ async function loadWorldModels() {
     })
   }
   const [kitchen, coast] = await Promise.all([
-    loader.loadAsync('./models/world-kitchen.glb'), loader.loadAsync('./models/world-coast.glb'),
+    loadAsset(loader, './models/world-kitchen.glb'), loadAsset(loader, './models/world-coast.glb'),
     surface('alloy', .82, .74), surface('walnut', .02, .86),
     surface('glaze', .02, .76), surface('quarry', .03, .73),
     surface('ashlar', .01, .79), surface('stucco', .02, .81),
@@ -278,10 +309,14 @@ async function loadWorldModels() {
     const parts = []
     model.traverse(mesh => {
       if (!mesh.isMesh) return
+      // Restore bottom-left UVs for the external maps shared with Three
+      // primitives. GLTFLoader expects embedded textures with top-left UVs.
+      const uv = mesh.geometry.attributes.uv
+      for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i))
       const name = mesh.material.name
       const material = finishes[name] ?? mesh.material
       material.color.setHex(0xffffff)
-      material.name = 'Scenery / ' + name
+      material.name = name
       material.vertexColors = true
       if (name === 'bulb') {
         material.emissive.setHex(0xffba66)
@@ -515,9 +550,9 @@ function restaurant(stage) {
       }
       if (kind === 'range') {
         shelf('hood', 3.84, 0, .12)
-        shelf('stockpot', .558, 1.84 * s, -.041, .18, 1.17)
-        shelf('wok', .588, -1.56 * s, .57, .38)
-        steamOrigins.push([x, 2.71, z + 1.84 * s])
+        shelf('stockpot', .558, 2.34 * s, -.041, .18, 1.17)
+        shelf('wok', .588, -1.56 * s, .57, -1.14)
+        steamOrigins.push([x, 2.71, z + 2.34 * s])
         if (i === 2 || i === 10) shelf('stockpot', .57, -.21, -.69, 1.48, .76)
       } else if (kind === 'sink') {
         shelf('trays', -2.683, -1.35, .31, 0, .93)
@@ -529,7 +564,7 @@ function restaurant(stage) {
           shadow(x - depth * s, .491, z + offset, 2.27 * size, 2.76 * size)
         }
         if (s < 0 && (kind === 'butcher' || j % 2)) {
-          shelf('shelf', 3.52, 0)
+          shelf('shelf', 3.52, 0, -.31)
           shelf('pantry', 3.61, -1.32, -.79, 0, .92)
           shelf('plates', 3.61, 2.12, -.89, 0, .96)
           shelf('cruet', 5.56, 1.08, -.79, .28, .86)
@@ -557,7 +592,7 @@ function restaurant(stage) {
       }
       if (i === 1 && s < 0 || i === 9 && s < 0 || i === 12 && s === 1) {
         const post = x - s * 1.71
-        for (const b of sides) line('chrome', 0xcfc5b7, [post, 2.67, z + b * 3.13], [post, 7.23, z + b * 3.13], .044)
+        for (const b of sides) line('metalSheet', 0xcfc5b7, [post, 2.67, z + b * 3.13], [post, 7.23, z + b * 3.13], .044)
         box('metalSheet', 0x89847b, post, 2.73, z, .105, .201, 6.64)
         for (let k = 0; k < 6; k++) {
           const h = .83 + .56 * rng()
@@ -644,7 +679,7 @@ function stonePines({ rng, place }, x, y, z, count) {
 function shutters(stage, s, x, y, z, paint, balcony) {
   const { box } = stage
   box('paint', 0xffe2af, x - s * .08, y + 1.14, z, .21, 2.56, 1.99)
-  box('glass', 0x254253, x - s * .22, y + 1.16, z, .13, 2.28, 1.68)
+  box('windowGlass', 0x254253, x - s * .22, y + 1.16, z, .13, 2.28, 1.68)
   box('wood', 0xffd899, x - s * .32, y + 1.16, z, .09, 2.32, .084)
   box('wood', 0xffdfae, x - s * .32, y + 1.41, z, .09, .12, 1.75)
   for (const a of sides) {
@@ -749,7 +784,7 @@ function marketHouse(stage, s, z, id, type) {
   for (let i = -1; i <= 1; i++) {
     const p = z + i * 3.8
     put('arch', 'paint', ivory, x - .22 * s, -.41, p, 3.35, 4.26, 1, 0, -s * PI / 2)
-    put('arch', 'glass', 0x224054, x - .26 * s, -.41, p, 2.87, 3.99, 1, 0, -s * PI / 2)
+    put('arch', 'windowGlass', 0x224054, x - .26 * s, -.41, p, 2.87, 3.99, 1, 0, -s * PI / 2)
     box('wood', trim, x - .3 * s, 1.58, p, .14, 4, .14)
     box('wood', trim, x - .3 * s, 2.46, p, .14, .15, 2.8)
     for (let j = 0; j < floors; j++) shutters(stage, s, x, 4.95 + j * 3.85, p, trim, (i + j + id) % 3 === 0)
@@ -1028,8 +1063,8 @@ function lighthouse(stage, x, z) {
     const r = 2.77 - j * .21
     shapes['tower' + j] = new T.CylinderGeometry(r - .21, r, 2.38, 27)
     put('tower' + j, 'plaster', j % 2 ? 0xe43f29 : ivory, x, 2.12 + j * 2.36, z, 1, 1, 1)
-    box('glass', ink, x, 2.26 + j * 2.36, z + r - .14, .46, 1.28, .26)
-    box('glass', ink, x + r - .14, 2.26 + j * 2.36, z, .26, 1.28, .46)
+    box('windowGlass', ink, x, 2.26 + j * 2.36, z + r - .14, .46, 1.28, .26)
+    box('windowGlass', ink, x + r - .14, 2.26 + j * 2.36, z, .26, 1.28, .46)
   }
   tube('iron', ink, x, 12.94, z, 2.49, .56)
   tube('paint', vermilion, x, 13.57, z, 1.72, .81)
@@ -1174,7 +1209,8 @@ export function buildWorld(group, chapter, length) {
   if (chapter === 1) market(stage)
   if (chapter === 2) marina(stage)
   stage.flush()
-  return (t, dt) => {
+  return (t, dt, distance = 0) => {
+    stage.trim(distance)
     stage.clock.value = t
     for (const update of stage.animate) update(t, dt)
   }

@@ -1,3 +1,4 @@
+import {onAssetProgress} from './assets.js'
 import './style.css'
 import { game, restore, tick, hold, release, step, power, predict, clamp } from './sim.js'
 import { chapters } from './story.js'
@@ -312,6 +313,11 @@ function frame(now){
   requestAnimationFrame(frame)
 }
 async function boot(){
+  onAssetProgress(ratio=>{
+    const value=Math.floor(ratio*100)+'%'
+    $('progress').style.width=value
+    $('percent').textContent=value
+  })
   await document.fonts.load('32px "Anton"')
   stage=await createStage($('game'),data.quality)
   buttons();input();home();show('interface')
@@ -319,5 +325,8 @@ async function boot(){
 }
 boot().catch(err=>{
   console.error(err)
-  $('status').textContent='Could not load the game. Check WebGL 2 and reload.'
+  $('status').textContent=/WebGL|context/i.test(err.message)?'This game needs WebGL 2. Check hardware acceleration in your browser.':'Could not load the game. Check your connection and try again.'
+  show('percent',false)
+  show('reload')
+  $('reload').onclick=()=>location.reload()
 })
