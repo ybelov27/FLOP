@@ -65,7 +65,7 @@ export function predict(g,q=power(g)){
     if(t<end&&onPad(p,x+vx*t,s+vs*t,g.t+t)){end=t;pad=p}
   }
   for(const p of g.pads){
-    if(!hasHazard(p)||p.i<g.furthest||p.s+1.1<s||p.s-1.1>s+vs*end)continue
+    if(!hasHazard(p)||p.i<=g.furthest||p.s+1.1<s||p.s-1.1>s+vs*end)continue
     const first=Math.max(1,Math.ceil((p.s-1.1-s)/vs/step))
     for(let n=first;n*step<end+.00001;n++){
       const t=n*step
@@ -111,7 +111,7 @@ export function tick(g,side=0,forward=0,dt=step){
     const oldY=g.y
     g.x+=g.vx*dt;g.s+=g.vs*dt;g.y+=g.vy*dt-.5*gravity*dt*dt;g.vy-=gravity*dt
     for(const p of g.pads){
-      if(g.bumped||p.i<g.furthest||!strikes(p,g.t,g.x,g.y,g.s))continue
+      if(g.bumped||p.i<=g.furthest||!strikes(p,g.t,g.x,g.y,g.s))continue
       g.vx=(g.x>hazard(p,g.t).x?1:-1)*5.5;g.vy=4.8;g.vs*=.55;g.bumped=true
       g.events.push({type:'hit',p})
     }

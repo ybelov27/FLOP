@@ -100,3 +100,20 @@ test('guided aim leads every next platform, including every moving raft',async()
   }
   assert.equal(shots,41)
 })
+
+test('a cleared hazard cannot silently reappear during takeoff',()=>{
+  for(const chapter of chapters.keys()){
+    const sample=game(chapter)
+    for(const p of sample.pads.filter(p=>['knife','gull','melon'].includes(p.event))){
+      for(let n=0;n<=20;n++){
+        const g=game(chapter)
+        Object.assign(g,{stand:p.i,furthest:p.i,s:p.s,x:p.x,y:p.y,t:n/10})
+        hold(g);g.charge=.58
+        assert.notEqual(predict(g).threat?.i,p.i)
+        release(g)
+        for(let k=0;k<48;k++)tick(g)
+        assert.equal(g.events.find(e=>e.type==='hit'&&e.p.i===p.i),undefined)
+      }
+    }
+  }
+})

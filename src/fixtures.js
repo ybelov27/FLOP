@@ -190,8 +190,7 @@ export function deck(group,g){
           a.rotation.y=Math.atan2(-.2*Math.sin(g.t*2.5),Math.cos(g.t*2.5))
           for(const s of [-1,1])a.getObjectByName(s>0?'WingR':'WingL').rotation.x=s*Math.sin(g.t*10)*.47
         }
-        if(g.stand===p.i||g.furthest>p.i)a.visible=false
-        else a.visible=true
+        a.visible=p.i>g.furthest
         warn.visible=a.visible
       })
     }
