@@ -2,6 +2,7 @@
 // landing plane. Combine each material's details in one indexed mesh so that
 // garnishes and hardware don't each add a draw call.
 import * as THREE from 'three'
+import { sceneryFinish } from './world.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -12,28 +13,42 @@ const { cos, sin } = Math
 const sides = [-1, 1]
 const white = 0xffffff
 const materials = new Map()
-const garnish = new Map()
-const textureJobs = []
-let kitchen
+const models = new Map()
+const images = new Map()
+let ready
 
-// Resolve every texture needed for the initial chapter before the first frame.
-// GLTFLoader uses top-left UVs for imported maps; the rest of this file uses
-// Three's bottom-left convention, so correct the atlas coordinates once here.
+// Stage creation awaits the PBR maps so even the first title frame has the
+// actual wet wood and citrus, including on a cold GitHub Pages visit.
 export async function preloadProps() {
   if (typeof document === 'undefined') return
-  if (!kitchen) {
-    for (const name of ['butcher', 'plank', 'salmon', 'rice', 'steel', 'skillet', 'garnish', 'nori', 'sand']) material(name)
-    const model = new GLTFLoader().loadAsync('./models/props/garnish.glb')
-    kitchen = Promise.all([model, ...textureJobs]).then(([gltf]) => {
-      gltf.scene.traverse(mesh => {
-        if (!mesh.isMesh) return
-        const uv = mesh.geometry.attributes.uv
-        for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i))
-        garnish.set(mesh.name, mesh.geometry)
-      })
+  if (!ready) ready = loadProps()
+  return ready
+}
+
+async function loadProps() {
+  const loader = new GLTFLoader()
+  const imageLoader = new THREE.TextureLoader()
+  async function model(name) {
+    const { scene } = await loader.loadAsync('./models/props/' + name + '.glb')
+    scene.traverse(mesh => {
+      if (!mesh.isMesh) return
+      // GLTFLoader uses top-left UVs. The atlas shared with the procedurally
+      // placed models follows Three's bottom-left convention.
+      const uv = mesh.geometry.attributes.uv
+      for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i))
+      models.set(mesh.name, mesh.geometry)
     })
   }
-  return kitchen
+  const jobs = [model('garnish'), model('coast')]
+  for (const { texture, shared, colorOnly } of Object.values(finishes)) {
+    if (!texture || shared) continue
+    for (const suffix of colorOnly ? [''] : ['', '-n', '-r']) {
+      const key = texture + suffix
+      const url = './models/props/' + key + '.webp'
+      jobs.push(imageLoader.loadAsync(url).then(image => images.set(key, image)))
+    }
+  }
+  await Promise.all(jobs)
 }
 
 const finishes = {
@@ -44,7 +59,6 @@ const finishes = {
   juice: { roughness: .26, clearcoat: .28, clearcoatRoughness: .16 },
   metal: { roughness: .24, metalness: .82 },
   iron: { roughness: .54, metalness: .52 },
-  rubber: { roughness: .4, clearcoat: .16, clearcoatRoughness: .34 },
   butcher: { texture: 'butcher', relief: 1.09, clearcoat: .15, clearcoatRoughness: .56 },
   garnish: { texture: 'garnish', relief: .89, side: THREE.DoubleSide },
   steel: { texture: 'steel', relief: 1.02, metalness: .81 },
@@ -53,11 +67,19 @@ const finishes = {
   dew: { roughness: .093, metalness: .16, transparent: true, opacity: .37, depthWrite: false,
     clearcoat: 1, clearcoatRoughness: .04, envMapIntensity: 1.6 },
   nori: { texture: 'nori', relief: .89 },
+  timber: { texture: 'timber', relief: .84 },
+  linen: { texture: 'linen', shared: true, relief: .76, side: THREE.DoubleSide },
+  dune: { texture: 'dune', shared: true, relief: .85 },
+  basalt: { texture: 'basalt', shared: true, relief: .92, metalness: .03 },
+  rope: { texture: 'rope', shared: true, relief: 1.02 },
+  shell: { texture: 'shell', relief: .88, side: THREE.DoubleSide },
+  vinyl: { texture: 'vinyl', relief: .77, clearcoat: .08, clearcoatRoughness: .32 },
+  bamboo: { texture: 'bamboo', relief: .84 },
+  label: { texture: 'label', colorOnly: true, roughness: .87 },
   plank: { texture: 'plank', relief: 1.1 },
   sand: { texture: 'sand', relief: 1.2 },
   rice: { texture: 'rice', relief: .95 },
   salmon: { texture: 'salmon', relief: .74, clearcoat: .22, clearcoatRoughness: .28 },
-  canvas: { texture: 'canvas', relief: .62, side: THREE.DoubleSide },
 }
 
 function material(name) {
@@ -70,29 +92,29 @@ function material(name) {
     materials.set(name, mat)
     return mat
   }
-  const { texture, relief, ...options } = finishes[name]
+  const { texture, relief, shared, colorOnly, ...options } = finishes[name]
   if (texture && typeof document !== 'undefined') {
-    const loader = new THREE.TextureLoader()
+    const source = shared && sceneryFinish(texture)
     const load = suffix => {
-      const url = './models/props/' + texture + suffix + '.webp'
-      let map
-      if (kitchen) map = loader.load(url)
-      else textureJobs.push(new Promise((resolve, reject) => {
-        map = loader.load(url, resolve, undefined, reject)
-      }))
+      const key = texture + suffix
+      const folder = shared && texture !== 'rope' ? 'world' : 'props'
+      const map = images.get(key) ?? new THREE.TextureLoader().load('./models/' + folder + '/' + key + '.webp')
       map.wrapS = map.wrapT = THREE.RepeatWrapping
-      map.anisotropy = 4
+      map.anisotropy = 6
       return map
     }
-    options.map = load('')
+    options.map = source?.map ?? load('')
     options.map.colorSpace = THREE.SRGBColorSpace
-    options.normalMap = load('-n')
-    options.normalScale = new THREE.Vector2(relief, relief)
-    options.roughnessMap = load('-r')
+    if (!colorOnly) {
+      options.normalMap = source?.normalMap ?? load('-n')
+      options.normalScale = new THREE.Vector2(relief, relief)
+      options.roughnessMap = source?.roughnessMap ?? load('-r')
+    }
     if (texture === 'butcher') options.clearcoatRoughnessMap = options.roughnessMap
   }
   const Finish = options.clearcoat ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial
   const mat = new Finish({ name: 'FLOP/' + name, vertexColors: true, ...options })
+  if (name === 'basalt') mat.onBeforeCompile = wetBasalt
   materials.set(name, mat)
   return mat
 }
@@ -102,10 +124,10 @@ function vector([x, y, z]) {
 }
 
 class Builder {
-  constructor(w, d) {
+  constructor(w, d, kind) {
     this.parts = new Map()
     this.frame = new THREE.Matrix4()
-    this.seed = Math.floor(w * 947 + d * 2611)
+    this.seed = Math.floor(w * 947 + d * 2611 + kind.charCodeAt(0) * 891)
   }
 
   random() {
@@ -251,33 +273,10 @@ function rim(rows, detail = 8, caps = '') {
   return surface(points, uvs, faces)
 }
 
-// Curved leaves with a lighter rib, pinched tips and lifted, ruffled edges.
-function leaf(b, color, pos, angles, length, width) {
-  b.local(pos, angles, () => {
-    const p = [], uv = [], f = []
-    for (let j = 0; j <= 6; j++) {
-      const t = j / 6
-      const arch = sin(t * PI)
-      for (let i = -1; i <= 1; i++) {
-        const h = (.14 * arch - .045 * t + .07 * Math.abs(i) * arch) * length
-        p.push(i * width * (.012 + .5 * arch ** .74), h, -length * t)
-        uv.push(.5 + .5 * i, t)
-        if (j && i > -1) {
-          const a = j * 3 + i + 1
-          f.push(a - 4, a - 3, a, a - 4, a, a - 1)
-        }
-      }
-    }
-    b.add('leaf', color, surface(p, uv, f))
-    b.tube('leaf', 0xb9c852, [[0, .004, 0], [0, length * .12 + .004, -.45 * length],
-      [0, length * .041, -.82 * length]], width * .022, 5, 4)
-  })
-}
-
 // Plate garnish shares one atlas, including the herb veins, lemon juice
 // vesicles, seeds and peppercorns. The compact GLB is editable in Blender.
 function ingredient(b, name, pos, angle, size, tint = white) {
-  const geo = garnish.get(name)
+  const geo = models.get(name)
   if (!geo) return
   b.local(pos, [0, angle, 0], () => {
     b.add('garnish', tint, geo.clone())
@@ -530,232 +529,529 @@ function pan(b, w, d) {
   }
 }
 
+// Texture scale stays consistent between a full deck, the slats of a crate
+// and a narrow diagonal brace. Local X is always along the timber's grain.
+function timber(b, tone, pos, [length, height, depth], rotate, worn = false) {
+  const g = new RoundedBoxGeometry(length, height, depth, 1, Math.min(.032, height * .13, depth * .07))
+  const { position, uv } = g.attributes
+  const start = .15 + .7 * b.random()
+  const dir = b.random() < .5 ? -1 : 1
+  const phase = TAU * b.random()
+  const repeat = Math.min(.986, length / 6.42)
+  const stain = new THREE.Color(tone)
+  const rgb = []
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i)
+    const gx = x / length
+    const gy = y / height
+    uv.setXY(i, .5 + dir * gx * repeat, start + .224 * (y - z))
+    const chipped = worn ? .019 * sin(14 * z + phase) * gx : 0
+    position.setX(i, x + chipped)
+    const sides = 1 - Math.min(1, Math.abs(z) / depth * 2) ** 16
+    const end = 1 - Math.min(1, Math.abs(gx) * 2) ** 28
+    const shade = (.71 + .13 * sides + .16 * end) * (.84 + .16 * (gy + .5))
+    rgb.push(stain.r * shade, stain.g * shade, stain.b * shade)
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3))
+  b.add('timber', white, g, pos, rotate)
+}
+
+function hawser(b, points, radius, color = white, segments = 12) {
+  const curve = new THREE.CatmullRomCurve3(points.map(vector))
+  const shape = new THREE.TubeGeometry(curve, segments, radius, 7)
+  const uv = shape.attributes.uv
+  const turns = curve.getLength() / (8 * PI * radius)
+  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * turns)
+  b.add('rope', color, shape)
+}
+
+function wrapRope(b, pos, radius, width, angle = 0, tint = white) {
+  const g = new THREE.TorusGeometry(radius, width, 6, 16)
+  const uv = g.attributes.uv
+  const repeat = Math.max(1, Math.round(radius / (4 * width)))
+  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * repeat)
+  b.add('rope', tint, g, pos, [angle, 0, 0])
+}
+
 function planks(b, w, d, palette, gap) {
-  // Leave a solid board through the centre of the landing zone.
-  const n = 2 * Math.max(2, Math.floor(d / 1.16)) + 1
+  const n = 2 * Math.max(2, Math.floor(d / 1.037)) + 1
   const depth = d / n
   for (let i = 0; i < n; i++) {
     const z = (i + .5) * depth - d / 2
     const tone = palette[Math.floor(b.random() * palette.length)]
-    b.box('plank', tone, [0, -.091, z], [w, .182, depth - gap], .033)
+    const y = -.088 - .007 * b.random()
+    timber(b, tone, [.028 * (b.random() - .5), y, z],
+      [w - .036 * b.random(), .181, depth - gap - .011 * b.random()], null, true)
     for (const s of sides) {
-      const x = s * (w / 2 - .19)
-      b.rod('iron', 0x6e6450, [x, -.009, z], [x, .003, z], .042, .043, 8)
+      const x = s * (w / 2 - .212 - .013 * b.random())
+      for (const t of sides) {
+        const pz = z + t * depth * .262
+        b.contact([x, y + .095, pz], .083, .071, .65)
+        b.rod('steel', 0x6d6155, [x, y + .088, pz], [x, y + .098, pz], .036, .028, 7)
+      }
     }
   }
 }
 
+// A brass-banded pile, with darker timber and algae at the high-water mark.
+function pierPost(b, x, z, top, radius) {
+  const shape = new THREE.CylinderGeometry(radius, radius * 1.117, top + 6, 14, 9)
+  const { uv, position } = shape.attributes
+  const rgb = []
+  const offset = b.random() * .49
+  for (let j = 0; j < uv.count; j++) {
+    const y = position.getY(j) + (top - 6) / 2
+    const t = uv.getX(j)
+    const line = y + .079 * sin(t * TAU * 9) + .037 * cos(t * TAU * 21)
+    const c = new THREE.Color(line < -2.37 ? 0x656d51 : line < -1.5 ? 0x9a8c79 : 0xb4a998)
+    if (y >= top - .005) c.setHex(0xd2bea0)
+    c.toArray(rgb, j * 3)
+    uv.setXY(j, (y + 6) / 7.1, offset + t * .31)
+  }
+  shape.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3))
+  b.add('timber', white, shape, [x, (top - 6) / 2, z])
+  for (const y of [top - .095, -.36]) {
+    b.rod('steel', 0x645444, [x, y - .036, z], [x, y + .036, z], radius * 1.041, radius * 1.041, 14)
+  }
+}
+
+function fruit(b, x, y, z, radius, color, yaw, tilt, leaf) {
+  const orange = models.get('Clementine')
+  const stem = models.get('CitrusCrown')
+  if (!orange || !stem) return
+  b.local([x, y, z], [0, yaw, tilt], () => {
+    b.add('garnish', color, orange.clone())
+    if (leaf) b.add('garnish', 0xd9e2d2, stem.clone())
+  }, radius)
+  if (y < radius * 1.08) b.contact([x, .004, z], radius * 1.18, radius * 1.27, .91)
+}
+
 function crate(b, w, d) {
-  const palette = [0xe6a264, 0xd08e40, 0xf6bd77, 0xe1ad65]
-  planks(b, w, d, palette, .023)
-  b.box('paint', 0x764227, [0, -.94, 0], [w - .25, 1.59, d - .25])
+  const palette = [0xfbcfa3, 0xf4d3a7, 0xffddbb, 0xffe5c2]
+  planks(b, w, d, palette, .018)
+  b.box('paint', 0x3d2919, [0, -.94, 0], [w - .258, 1.59, d - .258])
   for (const s of sides) {
     for (let i = 0; i < 4; i++) {
       const y = -.36 - .4 * i
-      b.box('plank', palette[i], [0, y, s * (d / 2 - .076)], [w - .16, .37, .12], .018)
-      b.box('plank', palette[3 - i], [s * (w / 2 - .076), y, 0], [.12, .37, d - .16], .018)
+      timber(b, palette[i], [0, y, s * (d / 2 - .076)], [w - .16, .367, .116])
+      timber(b, palette[3 - i], [s * (w / 2 - .076), y, 0],
+        [d - .16, .367, .116], [0, PI / 2, 0])
     }
     for (const t of sides) {
-      b.box('plank', 0xfec173, [s * (w / 2 - .11), -.984, t * (d / 2 - .11)],
-        [.263, 1.71, .263], .022)
+      const x = s * (w / 2 - .16), z = t * (d / 2 - .16)
+      timber(b, 0xecc69d, [x, -.984, z], [1.71, .349, .353], [0, 0, PI / 2])
+      b.box('steel', 0x7f725f, [x, -.269, z], [.381, .149, .382], .022)
+      b.box('steel', 0x837665, [x, -1.56, z], [.381, .13, .382], .012)
+      pierPost(b, x, z, -1.466, .163)
     }
-    // Diagonal slats and the orchard's fruit stamp.
     const run = w / 2 - .55
-    b.box('plank', 0xcb8348, [s * (w / 2 + .014), -.964, 0],
-      [.079, .179, Math.hypot(d - .45, 1.27)], .022, [s * Math.atan2(1.27, d - .45), 0, 0])
-    b.box('plank', 0xf3b867, [s * (w * .25 + .08), -1.01, d / 2],
-      [Math.hypot(run, 1.18), .202, .083], .018, [0, 0, s * Math.atan2(1.18, run)])
-    b.box('paint', 0xffdb8d, [0, -.816, s * (d / 2 + .047)], [1.72, 1.13, .055], .027)
-    b.box('enamel', 0x087674, [0, -.816, s * (d / 2 + .072)], [1.645, 1.052, .055], .027)
-    b.oval('paint', 0xff9225, [0, -.88, s * (d / 2 + .109)], [.37, .37, .033], null, 18)
-    b.oval('paint', 0xbcdc4e, [.142, -.494, s * (d / 2 + .126)], [.21, .087, .03], [0, 0, .4])
-    for (const t of sides) for (let j = 0; j < 3; j++) {
-      b.box('paint', 0xffda90, [t * .583, -.848 + (j - 1) * .093, s * (d / 2 + .108)],
-        [j === 1 ? .263 : .162, .034, .018], .009)
-    }
+    timber(b, 0xc5a17c, [s * (w / 2 + .014), -.964, 0],
+      [Math.hypot(d - .45, 1.27), .199, .084], [0, PI / 2, s * Math.atan2(1.27, d - .45)])
+    timber(b, 0xffe3bb, [s * (w * .25 + .083), -1.01, d / 2],
+      [Math.hypot(run, 1.18), .214, .083], [0, 0, s * Math.atan2(1.18, run)])
+    // Jute lifting handles loop through the ends of each crate.
+    const x = s * (w / 2 + .028)
+    hawser(b, [[x, -.41, -.47], [x + .094 * s, -.451, -.37], [x + .16 * s, -.559, 0],
+      [x + .094 * s, -.451, .37], [x, -.41, .47]], .047, 0xe5d3af)
   }
-  const x = -w / 2 + .48, z = -d / 2 + .5
-  b.contact([x + .27, .004, z + .18], .72, .62, .56)
+  b.add('label', white, new THREE.PlaneGeometry(1.64, .967), [0, -.883, d / 2 + .049], [0, 0, -.023])
+  for (const s of sides) for (const t of sides) {
+    b.rod('steel', 0x998267, [s * .736, -.88 + t * .39, d / 2],
+      [s * .736, -.88 + t * .39, d / 2 + .06], .031, .025, 7)
+  }
+  const x = -w / 2 + .493, z = -d / 2 + .431
+  fruit(b, x, .268, z, .296, 0xfcb272, -.83, .47, true)
+  fruit(b, x + .559, .247, z + .084, .273, 0xef8f67, .17, -.35, false)
+  fruit(b, x + .199, .24, z + .516, .264, 0xf98955, 1.27, -.62, true)
+  fruit(b, x + .224, .672, z + .176, .267, 0xffaf52, .51, -.08, true)
+  fruit(b, x + .943, .181, z + .549, .201, 0xf9975a, 1.47, .36, false)
+  ingredient(b, 'CitrusSlice', [x + .701, 0, z + .945], -.43, .417, 0xffb377)
+  ingredient(b, 'Basil', [x - .144, .004, z + 1.282], -.48, .54, 0xb2c5a2)
+}
+
+function dock(b, w, d) {
+  const colors = [0xcec4b6, 0xf6ebd9, 0xe7ded4, 0xe7d5be, 0xe5d7bf]
+  planks(b, w, d, colors, .031)
+  const r = .149
+  for (const s of sides) {
+    const x = (w / 2 - .135) * s
+    const dz = d / 2 - .215
+    timber(b, 0x9d856c, [x, -.326, 0], [d + .016, .32, .308], [0, PI / 2, 0])
+    timber(b, 0xc5aa90, [x, -1.398, 0], [Math.hypot(d - .44, 2.17), .202, .148],
+      [0, PI / 2, s * Math.atan2(2.17, d - .44)])
+    for (const t of sides) {
+      const z = dz * t
+      b.contact([x, .003, z], .33, .33, .69)
+      pierPost(b, x, z, .748, r)
+      for (let j = 0; j < 3; j++) {
+        wrapRope(b, [x, .41 + j * .074, z], .179, .039, PI / 2 + j * .016,
+          j === 0 ? 0xccc4ab : 0xf5ebd6)
+      }
+    }
+    // Marine rope sags between posts; leave both launch directions open.
+    hawser(b, [[x, .482, -dz], [x + s * .035, .28, -dz * .48], [x + s * .059, .211, 0],
+      [x + s * .035, .28, dz * .48], [x, .482, dz]], .052, 0xf6e5c6, 19)
+    timber(b, 0xae9072, [0, -.389, s * (d / 2 - .124)], [w - .223, .467, .231])
+  }
+  const z = d / 2 + .05
+  b.add('vinyl', 0xe34821, new THREE.TorusGeometry(.442, .131, 10, 32), [0, -.602, z])
   for (let i = 0; i < 4; i++) {
-    const [dx, dy, dz] = [[.04, 0, 0], [.56, 0, .055], [.26, 0, .46], [.27, .39, .21]][i]
-    const center = [x + dx, .252 + dy, z + dz]
-    b.oval('satin', [0xff9a0b, 0xff7d11, 0xffb627, 0xf45b0e][i], center, [.28, .263, .27], null, 14)
-    leaf(b, i % 2 ? 0x448733 : 0x65a931, [center[0], center[1] + .24, center[2]], [.18, i * 2.18, .34], .37, .20)
+    const a = i * PI / 2
+    b.add('vinyl', 0xe6e4d7, new THREE.TorusGeometry(.442, .137, 10, 5, .35),
+      [0, -.602, z], [0, 0, a - .175])
+    const path = []
+    for (let j = 0; j <= 6; j++) {
+      const angle = a + j / 6 * PI / 2
+      const r = .54 + .122 * sin(j / 6 * PI)
+      path.push([r * cos(angle), -.602 + r * sin(angle), z + .037])
+    }
+    hawser(b, path, .022, 0xffeace, 8)
   }
 }
 
 function awning(b, w, d) {
-  const n = Math.round(w / 1.4) * 2 + 1
-  const span = w / n
-  const depth = d * .5
+  const n = Math.round(w / 1.36) * 2 + 1
+  const span = w / n, depth = d / 2
   for (let i = 0; i < n; i++) {
     const x = -w / 2 + i * span
-    const color = i % 2 ? 0xfff3d7 : 0xf24a37
-    b.box('canvas', color, [x + span / 2, -.076, 0], [span + .002, .152, d], .035)
-    const p = [], uv = [], f = []
-    for (let k = 0; k <= 12; k++) {
-      const t = k / 12
-      const px = x + t * span
-      const py = -.25 - .49 * span * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2))
-      p.push(px, -.055, depth - .002, px, py, depth + .038 * cos(TAU * t))
-      uv.push(t, 1, t, 0)
-      if (k) f.push(2 * k - 2, 2 * k - 1, 2 * k, 2 * k, 2 * k - 1, 2 * k + 1)
+    const color = i % 2 ? 0xfff1d7 : 0xb33222
+    const p = [], uv = [], f = [], border = []
+    // The top stretches between the supports, then folds over the front
+    // rail and drops into a slightly rippled scalloped valance.
+    const cols = 12
+    for (let j = 0; j <= 18; j++) {
+      for (let k = 0; k <= cols; k++) {
+        const t = k / cols, v = Math.min(j / 12, 1)
+        const curtain = Math.max(0, j - 12) / 6
+        const px = x + t * span
+        const trough = Math.sin(PI * v) ** 2
+        const sag = (.029 + .009 * cos(TAU * t) + .007 * sin(px * 11 + 4 * v)) * trough
+        const hem = .206 + .42 * span * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2))
+        const fold = .073 * sin(6.12 * px + i * .008) + .018 * cos(17 * px)
+        const py = -.003 - sag - curtain * hem + curtain * .021 * sin(9 * px)
+        const z = -depth + d * v + (.072 * sin(PI * curtain ** .56) + curtain * fold)
+        const idx = p.length / 3
+        p.push(px, py, z)
+        uv.push(px * .64, (z - py) * .64)
+        if (j && k) f.push(idx - cols - 2, idx - 1, idx, idx - cols - 2, idx, idx - cols - 1)
+        if (j === 18) border.push([px, py, z])
+      }
     }
-    b.add('canvas', color, surface(p, uv, f))
+    b.add('linen', color, surface(p, uv, f))
+    b.tube('linen', i % 2 ? 0xe1c39d : 0x8d261e, border, .014, 14, 4)
+    if (i) {
+      b.tube('linen', 0xe1c6a2, [[x, -.002, -depth], [x, -.021, -.55 * depth], [x, -.039, 0],
+        [x, -.021, .55 * depth], [x, -.003, depth]], .0069, 11, 4)
+    }
   }
   for (const s of sides) {
     const x = (w / 2 - .087) * s
-    b.rod('metal', 0xd4a566, [x, -.151, -depth + .064], [x, -.151, depth - .071], .074)
+    b.rod('steel', 0x776957, [x, -.092, -depth + .062], [x, -.092, depth - .097], .065)
+    b.rod('steel', 0x938775, [-w / 2, -.113, s * (depth - .125)], [w / 2, -.113, s * (depth - .125)], .097)
     for (const t of sides) {
       const z = t * (depth - .16)
-      b.rod('satin', 0x236461, [x, -5.96, z], [x, -.18, z], .073)
-      b.rod('metal', 0xf3af44, [x, -1.24, z], [x, -.18, z - t * 1.08], .044)
+      b.rod('steel', 0x434a45, [x, -6.12, z], [x, -.116, z], .087, .076)
+      b.rod('steel', 0x796043, [x, -1.24, z], [x, -.12, z - t * 1.08], .037)
+      b.rod('steel', 0x796043, [x, -1.24, z], [x - s * 1.05, -.12, z], .037)
+      b.rod('steel', 0x8e7e63, [x, -1.295, z], [x, -1.107, z], .102)
+      for (let j = 0; j < 3; j++) wrapRope(b, [x, -.441 - j * .051, z], .105, .026, PI / 2)
+      b.add('steel', 0x76634a, new THREE.TorusGeometry(.044, .009, 5, 12),
+        [x, .006, z], [PI / 2, 0, 0])
     }
   }
 }
 
+function bambooPole(b, x, d, radius, tint) {
+  // Each node is part of the stem. The hollow cut ends roll inward and shade
+  // down to near-black, retaining a crisp, fibrous rim in a low camera shot.
+  const edge = d / 2 - b.random() * .113
+  const n = 12
+  const p = [], uv = [], f = [], rgb = []
+  const seed = b.random()
+  const color = new THREE.Color(tint)
+  const rows = [[-edge, .981, .59], [-edge + .063, 1, .91]]
+  for (let z = -edge + .73 + b.random() * .91; z < edge - .51; z += 1.39 + b.random() * .29) {
+    rows.push([z - .077, .995, .92], [z - .039, 1.057, .53], [z - .009, 1.082, .92],
+      [z + .02, 1.062, 1.07], [z + .066, .984, .92])
+  }
+  rows.push([edge - .109, .991, 1], [edge - .009, 1, .79], [edge, .965, 1.23],
+    [edge - .014, .668, 1.1], [edge - .031, .637, .434],
+    [edge - .17, .636, .06], [edge - .27, .627, .019], [edge - .28, .003, .014])
+  for (const [j, [z, scale, factor]] of rows.entries()) {
+    for (let k = 0; k <= n; k++) {
+      const v = k / n, angle = v * TAU
+      const idx = p.length / 3
+      const r = scale * radius * (1 + .019 * cos(3 * angle + seed) + .007 * sin(z * 3.5 + seed * 9))
+      const chips = j >= rows.length - 7 ? .013 * sin(7 * angle - seed * 13) : 0
+      p.push(x + r * cos(angle), -.99 * radius + r * sin(angle), z + chips)
+      uv.push(seed + .49 + z / 4.89, v + seed)
+      const kColor = factor * (.74 + .26 * sin(angle))
+      rgb.push(color.r * kColor, color.g * kColor, color.b * kColor)
+      if (j && k) f.push(idx - n - 2, idx - n - 1, idx, idx - n - 2, idx, idx - 1)
+    }
+  }
+  const g = surface(p, uv, f)
+  g.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3))
+  b.add('bamboo', white, g)
+}
+
 function raft(b, w, d) {
-  const count = 2 * Math.max(3, Math.floor(w / .88)) + 1
+  const count = 2 * Math.max(3, Math.floor(w / .885)) + 1
   const size = w / count
-  const tones = [0xa39d3d, 0x999134, 0xcaac44, 0x7e942a, 0xd5b242]
+  const tones = [0xddcf98, 0xc2a883, 0xb1ad7c, 0xc8b98b, 0xefe4cc, 0xb2c36a]
   for (let i = 0; i < count; i++) {
     const x = size * (i + .5) - w / 2
-    const y = -size / 2
-    const edge = d / 2 - .076 * b.random()
-    const tone = tones[Math.floor(b.random() * tones.length)]
-    b.rod('satin', tone, [x, y, -edge], [x, y, edge], size * .494, size * .5, 12)
-    b.rod('paint', 0xffde8b, [x, y, edge], [x, y, edge + .017], size * .412)
-    b.rod('paint', 0x784117, [x, y, edge + .018], [x, y, edge + .022], size * .285)
-    for (let j = -.5 * d + .82 + b.random() * .56; j < edge - .4; j += 1.62) {
-      b.rod('paint', 0x79853d, [x, y, j - .034], [x, y, j + .034], size * .514, size * .53)
-    }
+    const r = size * (.478 + b.random() * .016)
+    bambooPole(b, x, d, r, tones[Math.floor(b.random() * tones.length)])
     for (const s of sides) {
-      const z = s * (d / 2 - .38)
-      for (let j = 0; j < 2; j++) {
-        const ring = new THREE.TorusGeometry(size * .535, .037, 5, 12)
-        b.add('paint', j === 0 ? 0xbd763c : 0xe8a355, ring, [x, y, z + s * .077 * j], [0, .08 * s, 0])
-      }
+      const z = s * (d / 2 - .386)
+      wrapRope(b, [x, -r, z], r + .019, .03, .081 * s, 0xb9865e)
+      wrapRope(b, [x, -r, z + s * .067], r + .019, .03, .084 * s, 0xe3c292)
     }
   }
   for (const s of sides) {
-    const z = s * (d / 2 - .38)
-    b.rod('paint', 0xaf6b34, [-w / 2, -.49, z], [w / 2, -.49, z], .134)
-    b.rod('paint', 0xc38646, [-w / 2, -.08, z], [w / 2, -.08, z], .092)
+    const z = s * (d / 2 - .386)
+    timber(b, 0xc59866, [0, -size - .065, z], [w + .06, .176, .246])
+    hawser(b, [[-w / 2, -.17, z], [-w * .42, .061, z], [0, .056, z + .011],
+      [w * .43, .061, z], [w / 2, -.17, z]], .037, 0xc4a17c, 29)
+    for (const t of sides) {
+      const x = t * (w / 2 - size * .5)
+      hawser(b, [[x, .049, z], [x + .233 * t, -.066, z], [x + .214 * t, -.384, z],
+        [x + .105 * t, -.551, z], [x, -.591, z], [x - .214 * t, -.38, z]], .044, 0xc8a578)
+    }
   }
 }
 
 function float(b, w, d) {
   const r = Math.min(w, d) * .19
-  b.add('rubber', 0x16a4c7, rim([[w - .59, d - .59, r - .24, -.641],
+  b.add('vinyl', 0x095878, rim([[w - .59, d - .59, r - .24, -.641],
     [w - .32, d - .32, r - .16, -.596], [w - .061, d - .061, r - .03, -.48],
     [w, d, r, -.29]], 10, 'b'))
-  b.add('rubber', 0x37dee4, rim([[w, d, r, -.29], [w - .08, d - .08, r - .04, -.08],
+  b.add('vinyl', 0x218693, rim([[w, d, r, -.29], [w - .08, d - .08, r - .04, -.08],
     [w - .22, d - .22, r - .11, .03], [w - .43, d - .43, r - .214, .068],
     [w - .66, d - .66, r - .28, .04], [w - .82, d - .82, r - .33, -.145]], 10, 't'))
-  b.add('rubber', white, rim([[w - .25, d - .25, r - .125, .04],
+  b.add('vinyl', 0xe5e0ce, rim([[w - .25, d - .25, r - .125, .04],
     [w - .43, d - .43, r - .214, .072]], 10))
-  b.add('rubber', 0x107e9d, rim([[w, d, r, -.312], [w + .041, d + .041, r, -.297],
+  b.add('vinyl', 0x164251, rim([[w, d, r, -.312], [w + .041, d + .041, r, -.297],
     [w, d, r, -.282]], 10))
-  const count = 2 * Math.floor((w - .64) / 1.16) + 1
+  const count = 2 * Math.floor((w - .64) / 1.07) + 1
   const span = (w - .65) / count
-  const palette = [0x10badc, 0x15d0dc, 0x05b7cd, 0x19d3cb]
+  const palette = [0x12778a, 0x198493, 0x207184, 0x0f788b]
   for (let i = 0; i < count; i++) {
     const dz = i === 0 || i === count - 1 ? .128 : 0
-    b.box('rubber', palette[i % palette.length], [-w / 2 + .325 + span * (i + .5), -.186, 0],
+    const x = -w / 2 + .325 + span * (i + .5)
+    b.box('vinyl', palette[i % palette.length], [x, -.186, 0],
       [span + .012, .372, d - .69 - dz], .182, null, 2)
   }
+  // Reinforced grab handles and inflation valve.
+  for (const s of sides) {
+    const x = s * (w / 2 - .207)
+    for (const t of sides) {
+      b.oval('vinyl', 0x1c4652, [x, .058, .398 * t], [.171, .037, .148])
+      b.rod('vinyl', 0x2b2f30, [x, .061, .398 * t], [x, .146, .398 * t], .087, .054)
+    }
+    b.tube('vinyl', 0x252829, [[x, .121, -.398], [x, .201, -.373],
+      [x, .228, -.272], [x, .228, .272], [x, .201, .373], [x, .121, .398]], .056, 14, 8)
+  }
+  const vx = -w / 2 + .449, vz = d / 2 - .493
+  b.rod('vinyl', 0x22444a, [vx, .017, vz], [vx, .079, vz], .117, .105, 14)
+  b.rod('vinyl', 0x171e23, [vx, .079, vz], [vx, .119, vz], .081, .081, 12)
   const x = w / 2 - .52, z = -d / 2 + .53
-  b.add('rubber', 0x008ead, new THREE.TorusGeometry(.202, .07, 7, 16), [x, .068, z], [PI / 2, 0, 0])
-  b.rod('rubber', 0xfb4d67, [x, .015, z], [x, .407, z], .132, .185, 16)
-  b.rod('rubber', 0xffeee1, [x, .407, z], [x, .455, z], .199, .189, 16)
-  b.tube('rubber', 0xffbe19, [[x, .444, z], [x, .621, z], [x + .038, .696, z], [x + .17, .738, z]], .019, 7)
+  b.add('vinyl', 0x153e48, new THREE.TorusGeometry(.202, .07, 8, 20), [x, .068, z], [PI / 2, 0, 0])
+  b.rod('vinyl', 0xa52e29, [x, .015, z], [x, .407, z], .132, .185, 24)
+  for (let j = 0; j < 3; j++) b.rod('vinyl', 0xe8dcca,
+    [x, .258 + .037 * j, z], [x, .274 + .037 * j, z], .169 + .005 * j, .172 + .005 * j, 24)
+  b.rod('vinyl', 0xf7f3eb, [x, .407, z], [x, .451, z], .199, .189, 24)
+  b.rod('vinyl', 0xd9d9cd, [x, .451, z], [x, .466, z], .168, .163, 24)
+  b.tube('vinyl', 0xd5ae61, [[x, .444, z], [x, .621, z], [x + .038, .696, z], [x + .17, .738, z]], .019, 7)
 }
 
-function dock(b, w, d) {
-  planks(b, w, d, [0xb37c49, 0xe4b867, 0xd0986e, 0xe4aa6e, 0xcc8454], .045)
-  for (const s of sides) {
-    const x = (w / 2 - .24) * s
-    b.box('plank', 0x885b3f, [x, -.3, 0], [.29, .34, d], .024)
-    b.box('plank', 0x9c623e, [x, -1.25, 0],
-      [.11, .19, Math.hypot(d - .55, 1.9)], .024, [s * Math.atan2(1.9, d - .55), 0, 0])
-    for (const t of sides) {
-      const z = (d / 2 - .26) * t
-      b.contact([x, .003, z], .34, .34, .59)
-      b.rod('plank', 0xbc774b, [x, -6, z], [x, .37, z], .212, .192, 12)
-      b.rod('paint', 0xfcca88, [x, .37, z], [x, .376, z], .15, .15, 12)
-      for (let j = 0; j < 3; j++) {
-        b.add('paint', j % 2 ? 0xf7c782 : 0xf5ddae, new THREE.TorusGeometry(.201, .036, 5, 12),
-          [x, .11 + j * .069, z], [PI / 2, 0, 0])
+// Foam, algae and mineral staining sit at a fixed elevation even if a pad's
+// landing height changes. Share the basalt maps with the distant headlands.
+function wetBasalt(shader) {
+  shader.vertexShader = 'varying float shoreY;\n' + shader.vertexShader.replace(
+    '#include <begin_vertex>', '#include <begin_vertex>\nshoreY=(modelMatrix*vec4(position,1.)).y;')
+  shader.fragmentShader = 'varying float shoreY;\n' + shader.fragmentShader.replace(
+    '#include <roughnessmap_fragment>', `
+      #include <roughnessmap_fragment>
+      float tide=shoreY+3.48+(diffuseColor.g-.19)*.51;
+      float wet=1.-smoothstep(.05,.51,tide);
+      float algae=smoothstep(.20,.66,tide)*(1.-smoothstep(.59,1.14,tide));
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.49,.58,.63),wet);
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.59,.78,.54),algae);
+      roughnessFactor=mix(roughnessFactor,.19,wet*.83);
+    `)
+}
+
+function beachGrass(b, x, y, z, scale) {
+  const points = [], uvs = [], faces = [], colors = []
+  for (let i = 0; i < 37; i++) {
+    const angle = b.random() * TAU
+    const radius = .25 * Math.sqrt(b.random())
+    const height = (.42 + .497 * b.random()) * (1 - radius * 1.9)
+    const spread = .095 + .35 * b.random()
+    const tone = new THREE.Color([0x827744, 0x7c8437, 0x637033, 0x939544, 0xaca357][i % 5])
+    const tip = new THREE.Color(0xd9bd7c)
+    const halfWidth = .014 + .019 * b.random()
+    for (let j = 0; j <= 4; j++) {
+      const t = j / 4
+      const r = radius + spread * t ** 1.72
+      const px = r * cos(angle) - .168 * t * t
+      const pz = r * sin(angle) + .049 * t
+      const py = height * t - r * t ** 3 * radius
+      const hue = tone.clone().lerp(tip, .51 * t ** 3).multiplyScalar(.47 + .61 * t)
+      const k = points.length / 3
+      for (const s of sides) {
+        const off = s * halfWidth * (1.001 - t ** 2)
+        points.push((px + off * sin(angle + .42 * t)) * scale, py * scale, (pz - off * cos(angle + .42 * t)) * scale)
+        uvs.push(s === 1 ? 1 : 0, t)
+        colors.push(hue.r, hue.g, hue.b)
       }
+      if (j) faces.push(k - 2, k - 1, k, k, k - 1, k + 1)
     }
   }
-  // A life ring hangs on the pier's front fascia.
-  b.box('plank', 0x996443, [0, -.395, d / 2 - .185], [w - .4, .49, .24], .021)
-  b.add('rubber', 0xf55228, new THREE.TorusGeometry(.442, .131, 9, 28), [0, -.56, d / 2 + .012])
-  for (let i = 0; i < 4; i++) {
-    b.add('rubber', 0xfff3e2, new THREE.TorusGeometry(.442, .137, 9, 5, .36),
-      [0, -.56, d / 2 + .012], [0, 0, PI / 2 * i - .18])
-  }
+  const clump = surface(points, uvs, faces)
+  clump.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+  b.add('leaf', white, clump, [x, y, z])
 }
 
-function sand(b, w, d) {
-  // A wind-eroded sandbar: keep its centre on the collision plane, then
-  // scallop the lip and jitter the strata down past the ocean's waterline.
-  const p = [], uv = [], f = [], rgb = []
-  const profile = [
-    [-5.4, 1.09, 0xb07755], [-2.72, 1.02, 0xa66b54],
-    [-2.4, 1.076, 0xbd7951], [-2.05, .955, 0xab6846],
-    [-1.66, 1.012, 0xcf8a5f], [-1.1, .957, 0xd69e76],
-    [-.72, .984, 0xe5b480], [-.51, 1.013, 0xffd893],
-    [-.235, 1.004, 0xffe8b3], [-.104, .974, 0xfff6de],
-    [-.023, .918, 0xfff6ea], [0, .835, 0xffffff],
-  ]
-  const n = 48
-  for (const [row, [height, length, tint]] of profile.entries()) {
-    const color = new THREE.Color(tint)
+function starfish(b, pos, size) {
+  // A textured five-armed sea star, half buried in the sand.
+  const p = [], uv = [], f = []
+  const n = 75
+  for (let k = 0; k < 5; k++) {
     for (let j = 0; j <= n; j++) {
-      const a = j * TAU / n
-      const edge = Math.min(1, -height / 1.5)
-      const ripple = .013 * sin(11 * a) + .012 * cos(7 * a) + edge * .041 * sin(5 * a + height)
-      const r = (length + ripple) / (cos(a) ** 6 + sin(a) ** 6) ** (1 / 6)
-      const x = r * cos(a) * w / 2, z = r * sin(a) * d / 2
-      const y = height + edge * (.11 * cos(3 * a + height) + .075 * sin(5 * a))
-      const idx = row * (n + 1) + j
-      p.push(x, y, z)
-      rgb.push(color.r, color.g, color.b)
-      uv.push(x / w + .5, .5 - z / d + y / 2.2)
-      if (row && j) f.push(idx - n - 2, idx - 1, idx, idx - n - 2, idx, idx - n - 1)
+      const a = j / n * TAU
+      const knuckle = (.5 + .5 * cos(a * 5)) ** 4
+      const radius = (.31 + .69 * knuckle) * (1 + .14 * sin(3 * a)) * (1 - .207 * k)
+      const wave = a + .139 * radius * sin(a * 3)
+      const x = radius * cos(wave), z = radius * sin(wave)
+      const y = .247 * (1 - .73 * radius) * Math.sin(k * PI * .135)
+      p.push(x * size, y * size, z * size)
+      uv.push(.5 + .53 * x, .5 + .53 * z)
+      const i = k * (n + 1) + j
+      if (k && j) f.push(i - n - 2, i - 1, i, i - n - 2, i, i - n - 1)
     }
   }
   const center = p.length / 3
-  p.push(0, 0, 0)
+  p.push(0, .244 * size, 0)
   uv.push(.5, .5)
-  rgb.push(1, 1, 1)
-  for (let j = 0; j < n; j++) f.push(center, center - j - 1, center - j - 2)
-  const island = surface(p, uv, f)
-  island.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3))
-  b.add('sand', white, island)
-  const size = Math.min(1, Math.min(w, d) / 4.9)
-  for (const s of sides) {
-    const x = s * w * .344, z = -d * .362
-    for (let i = 0; i < 4; i++) {
-      leaf(b, [0x379364, 0x66a83f, 0x2e8263, 0x97c63d][i], [x, -.06, z],
-        [.42 + b.random() * .72, -.8 + 1.1 * i, b.random() * .62], size * (.62 + .49 * b.random()), .46 * size)
+  for (let i = 0; i < n; i++) f.push(center, center - i - 1, center - i - 2)
+  b.add('sand', 0xd65f38, surface(p, uv, f), pos)
+}
+
+function sand(b, w, d) {
+  const final = w >= 6.75
+  const phase = 1.89 * b.random()
+  const size = Math.min(1, Math.min(w, d) / 4.8)
+  const bank = (a, radius) => {
+    // Eroded outline. Keep the eastern lip clear for the last dive.
+    const round = (Math.abs(cos(a)) ** 3.8 + Math.abs(sin(a)) ** 3.8) ** (-1 / 3.8)
+    const scallop = .058 * sin(5 * a + phase) + .032 * cos(7 * a) + .02 * sin(13 * a - phase)
+    const r = round * radius * (1 + scallop)
+    const x = r * cos(a) * w * .5
+    const z = r * sin(a) * d * .5
+    const east = final ? Math.exp(-z * z * .398) * .14 : 0
+    return [x > 0 ? x * (1 - east) : x, z]
+  }
+  function terrain(rows, stone) {
+    const p = [], uv = [], f = [], rgb = []
+    const n = 64
+    for (const [row, [height, radius, tint]] of rows.entries()) {
+      const color = new THREE.Color(tint)
+      for (let j = 0; j <= n; j++) {
+        const a = j * TAU / n
+        const edge = Math.min(.4, -height * .33)
+        const [x, z] = bank(a, radius + edge * .17 * sin(4 * a + height))
+        const y = height + edge * (.32 * cos(3 * a - height) + .22 * sin(5 * a)) +
+          .012 * cos(x * 4.2 - z) * sin(z * 5.1 + x)
+        const idx = row * (n + 1) + j
+        p.push(x, y, z)
+        rgb.push(color.r, color.g, color.b)
+        if (stone) uv.push(j / n * 7, y * .41)
+        else uv.push(.43 + x * .419, .56 - z * .419 + y * .127)
+        if (row && j) f.push(idx - n - 2, idx - 1, idx, idx - n - 2, idx, idx - n - 1)
+      }
     }
-    for (let i = 0; i < 6; i++) {
-      const r = (.13 + .21 * b.random()) * size
-      b.oval('sand', i % 2 ? 0xb26c53 : 0xa39382, [x + (b.random() - .5) * .75 * size, -.04, z + b.random() * .39],
-        [r, .68 * r, .97 * r], [0, i, 0], 8)
+    const center = p.length / 3
+    p.push(0, rows.at(-1)[0], 0)
+    uv.push(.43, .56)
+    rgb.push(1, 1, 1)
+    for (let i = 0; i < n; i++) f.push(center, center - i - 1, center - i - 2)
+    const shape = surface(p, uv, f)
+    shape.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3))
+    b.add(stone ? 'basalt' : 'dune', white, shape)
+  }
+
+  terrain([[-5.54, 1.1, 0x424343], [-3.73, 1.08, 0x5c6664],
+    [-2.91, 1.057, 0x716960], [-1.54, .926, 0x696460],
+    [-.815, .924, 0xb8a295], [-.38, .883, 0x847466]], true)
+  terrain([[-.928, .948, 0x9b7f62], [-.439, .984, 0xcfa87d],
+    [-.143, .981, 0xe5cca3], [-.041, .929, 0xffeac7], [-.007, .84, 0xfff4e3],
+    [0, .69, white], [0, .49, 0xfff9ee], [0, .276, white]], false)
+
+  function rock(type, pos, scale, rotation, tint) {
+    const geom = models.get(type)?.clone() ?? new THREE.IcosahedronGeometry(1, 1)
+    geom.scale(...scale)
+    const color = new THREE.Color(tint)
+    const rgb = []
+    const { position } = geom.attributes
+    for (let i = 0; i < position.count; i++) {
+      const h = position.getY(i) / scale[1]
+      const k = .78 + .27 * h
+      rgb.push(k * color.r, k * color.g, k * color.b)
+    }
+    geom.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3))
+    b.add('basalt', white, geom, pos, rotation)
+  }
+
+  const tints = [0xb6aa98, 0xd2c6ac, 0x998f82, 0xa19588, 0xe3d2b4, 0xb5b1a9, 0xb2a190]
+  // Large fractured rocks overlap the base. Smaller scree covers pockets
+  // between them and catches the surf along the waterline.
+  for (const [layer, count] of [17, 15, 21].entries()) {
+    for (let j = 0; j < count; j++) {
+      const a = (j + .38 * b.random()) * TAU / count + layer * .117
+      const [cx, z] = bank(a, [.976, 1.067, 1.145][layer] + .079 * b.random())
+      const rad = (.66 + .49 * b.random()) * w / 6
+      const ry = [.73, 1.07, 1.26][layer] * (.76 + .54 * b.random())
+      const y = [-.846, -1.97, -3.26][layer] + .27 * (b.random() - .5)
+      // The western, northern and southern banks have room to spread.
+      const x = final && Math.abs(z) < 2.61 ? Math.min(cx, 3.694 - rad) : cx
+      rock((j + layer) % 3 ? 'Granite' : 'Shale', [x, y, z], [rad, ry, rad * 1.06],
+        [b.random() * .4 - .2, b.random() * TAU, b.random() * .32 - .16], tints[j % tints.length])
     }
   }
-  b.local([-w / 2 + .9, .018, d / 2 - .95], [0, .23, 0], () => {
-    b.contact([0, -.011, 0], .42, .42, .35)
-    for (let i = 0; i < 5; i++) {
-      const a = TAU * i / 5
-      b.oval('paint', 0xf76534, [.19 * sin(a), 0, .19 * cos(a)], [.107, .066, .253], [0, a, 0])
-      for (let j = 1; j < 4; j++) b.oval('paint', 0xffb574, [.087 * j * sin(a), .068, .087 * j * cos(a)], [.02, .012, .02], null, 6)
-    }
-  }, size)
+  for (let j = 0; j < 44; j++) {
+    const a = b.random() * TAU
+    const edge = .764 + b.random() * .249
+    const [x, z] = bank(a, edge)
+    const r = (.042 + .31 * b.random() ** 2) * size
+    const y = -r * .237 - .308 * Math.max(0, edge - .796) ** 2 / .14
+    if (final && x > 1.5 && z > -1.38 && z < 1) continue
+    rock('Pebble', [x, y, z], [r * 1.37, r * .835, r], [0, a, -.16], tints[j % tints.length])
+  }
+  for (const sign of sides) {
+    const x = sign * w * .35, z = -d * .358
+    beachGrass(b, x, -.044, z, size * 1.13)
+    beachGrass(b, x + sign * .28, -.086, z + .32, size * .66)
+    beachGrass(b, x - sign * .38, -.039, z - .154, size * .71)
+    if (final) rock('Granite', [sign * w * .42, -.046, -1.82], [.427, .176, .339], [0, .62, 0], 0xc1b3a4)
+  }
+  beachGrass(b, w * .378, -.041, d * .288, size * .73)
+  beachGrass(b, w * .315, -.048, d * .344, size * .42)
+  starfish(b, [-w * .247, -.002, d * .288], .323 * size)
+
+  const shells = [models.get('Whelk'), models.get('Cockle')]
+  for (let i = 0; i < 9; i++) {
+    const a = TAU * (i + b.random() * .39) / 9
+    const [x, z] = bank(a, .55 + .21 * b.random())
+    const s = (.083 + .16 * b.random()) * size
+    const part = shells[i % 2]
+    if (!part || (final && x > 1.48 && z < .65)) continue
+    b.contact([x, .002, z], s * .93, s * .81, .38)
+    const y = i % 2 === 0 ? -s * .21 : .001
+    b.local([x, y, z], [0, 2 * a, .034], () => b.add('shell', i % 3 ? white : 0xe4bda1, part.clone()), s)
+  }
 }
 
 function sink(b, w, d) {
@@ -818,8 +1114,50 @@ function launchMark(b, w, d) {
 const builders = { board, sushi, pan, crate, awning, raft, float, dock, sand, sink }
 
 export function platform(kind, w, d) {
-  const b = new Builder(w, d)
+  const b = new Builder(w, d, kind)
   builders[kind](b, w, d)
   if (kind === 'pan' || kind === 'awning' || kind === 'float') launchMark(b, w, d)
   return b.result(kind)
+}
+
+// A working ferry has an open gangway across its deck. Two lemons sit where
+// Finn can "pay" his fare. Keep the planking and hull separate for animation.
+export function ferryDeck() {
+  const b = new Builder(7, 6, 'ferry')
+  planks(b, 6.952, 6, [0xd1bda3, 0xbda98e, 0xf4ddc7, 0xe7d4bf], .022)
+  b.box('iron', 0x2b231f, [0, -.564, 0], [6.79, .852, 5.82], .044)
+  for (const s of sides) {
+    for (let j = 0; j < 3; j++) {
+      const tint = j === 1 ? 0xa48d72 : 0xd5b89a
+      const y = -.313 - j * .277
+      timber(b, tint, [0, y, s * 2.914], [6.94, .266, .161])
+      timber(b, tint, [3.4195 * s, y, 0], [5.788, .266, .161], [0, PI / 2, 0])
+    }
+    for (const t of sides) {
+      for (const x of [1.669, 3.277]) {
+        b.box('steel', 0x7a7367, [s * x, -.59, t * 2.966], [.138, .81, .042], .015)
+        for (const y of [-.297, -.85]) {
+          b.rod('metal', 0x9d8a6d, [s * x, y, t * 2.976], [s * x, y, t * 3], .039, .033, 8)
+        }
+      }
+    }
+  }
+  for (const [x, z, size, turn] of [[-2.327, -1.287, .349, .962], [-1.429, -1.664, .382, -.5]]) {
+    const lemon = models.get('Clementine')?.clone()
+    if (!lemon) continue
+    const p = lemon.attributes.position
+    for (let i = 0; i < p.count; i++) {
+      const r = Math.hypot(p.getX(i), p.getZ(i))
+      const tip = Math.exp(-36 * r * r)
+      p.setY(i, p.getY(i) * (1.341 + .216 * tip))
+    }
+    lemon.computeVertexNormals()
+    b.local([x, 0, z], [0, turn, 0], () => {
+      b.contact([0, .004, 0], 1.62, 1.242, .861)
+      b.add('garnish', 0xffffb5, lemon, [0, .994, 0], [0, 0, PI / 2])
+      b.oval('paint', 0x78652f, [-1.29, .997, 0], [.084, .076, .063])
+    }, size)
+  }
+  ingredient(b, 'Basil', [-2.528, .01, -1.651], -.84, .849, 0xa5ba8b)
+  return b.result('Ferry deck')
 }
