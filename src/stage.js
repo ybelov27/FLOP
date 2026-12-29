@@ -252,6 +252,6 @@ export async function createStage(canvas,quality){
       camera.copy(previousCamera)
     }
   }
-  return {reset,update,event,resize,photograph,prepare:graphics.prepare}
+  return {reset,update,event,resize,photograph,prepare:graphics.prepare,rebuildLighting:graphics.rebuildLighting}
 }
 function pClamp(a,b){return clamp(b-a,-3,3)}

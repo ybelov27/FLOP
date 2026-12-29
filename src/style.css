@@ -182,3 +182,7 @@ body[data-panel=photo] #game:active{cursor:grabbing}
 
 #ghostTimer{position:absolute;right:0;top:100%;color:#a1ffeb;text-transform:none;letter-spacing:.02em;text-shadow:0 2px 5px #000}
 @media(max-aspect-ratio:9/10){#ghostTimer{top:82%}}
+
+body[data-lost] #cover{opacity:1!important}
+body[data-lost] #splash{background:linear-gradient(0deg,#030a0bfa,#030a0b77 52%,#030a0b30)}
+body[data-lost] .progress{visibility:hidden}

@@ -13,10 +13,13 @@ export function lens(canvas) {
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFSoftShadowMap
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(50,1,.08,170)
-  const env=new RoomEnvironment(), pmrem=new T.PMREMGenerator(renderer)
-  const kitchen=pmrem.fromScene(env,.035).texture
-  scene.environment=kitchen
-  pmrem.dispose(); env.dispose()
+  function bakeRoom(){
+    const env=new RoomEnvironment(), pmrem=new T.PMREMGenerator(renderer)
+    try{return pmrem.fromScene(env,.035)}
+    finally{pmrem.dispose(); env.dispose()}
+  }
+  let kitchen=bakeRoom()
+  scene.environment=kitchen.texture
   const sun=new T.DirectionalLight(),skyLight=new T.HemisphereLight(),edge=new T.DirectionalLight()
   edge.position.set(-5,4,-7)
   sun.castShadow=true
@@ -134,7 +137,7 @@ export function lens(canvas) {
     const map=hdris.get(i)
     skydome.visible=!map
     scene.background=map||null
-    scene.environment=map||kitchen
+    scene.environment=map||kitchen.texture
     scene.environmentIntensity=map?(i===1?.25:.56):.31
     scene.backgroundIntensity=i===1?.66:.97
     scene.backgroundRotation.y=scene.environmentRotation.y=i===2?-1.79:-1.61
@@ -209,8 +212,14 @@ export function lens(canvas) {
     try{await renderer.compileAsync(scene,camera)}
     finally{renderer.setRenderTarget(null)}
   }
+  function rebuildLighting(){
+    kitchen.dispose()
+    kitchen=bakeRoom()
+    applySky(chapter)
+    sun.shadow.needsUpdate=true
+  }
   light(0); resize()
-  return {renderer,scene,camera,light,resize,render,prepare}
+  return {renderer,scene,camera,light,resize,render,prepare,rebuildLighting}
 }
 
 export function water(w,d,sunset=false){

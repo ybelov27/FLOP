@@ -403,16 +403,55 @@ function hud(){
     set('range',guidance(g,pred))
   }else safeBefore=false
 }
+let graphicsLost=false
+function recoverGraphics(){
+  // Three restores the GL objects. Rebuild the procedural light probe and
+  // redraw the paused frame before handing control back to the player.
+  if(!graphicsLost)return
+  try{
+    stage.rebuildLighting()
+    stage.resize(data.quality)
+    updateRenderInfo()
+    redraw=true
+    audio.background(document.hidden)
+    show('interface')
+    show('reload',false)
+    show('splash',false)
+    delete document.body.dataset.lost
+    graphicsLost=false
+  }catch{
+    $('status').textContent='Could not restore graphics. Reload to continue.'
+  }
+}
+function interruptGraphics(e){
+  e.preventDefault()
+  if(graphicsLost)return
+  graphicsLost=true
+  if(mode==='play'&&!panel)pause()
+  else saveRun()
+  cancel()
+  audio.background(true)
+  document.body.dataset.lost=''
+  show('interface',false)
+  $('status').textContent='Graphics interrupted. Waiting for the browser to recover.'
+  show('percent',false)
+  show('splash')
+  show('reload')
+  $('reload').onclick=()=>location.reload()
+}
 function input(){
-  window.addEventListener('resize',()=>{stage.resize(data.quality);redraw=true;updateRenderInfo()})
+  $('game').addEventListener('webglcontextlost',interruptGraphics)
+  $('game').addEventListener('webglcontextrestored',recoverGraphics)
+  window.addEventListener('resize',()=>{if(graphicsLost)return;stage.resize(data.quality);redraw=true;updateRenderInfo()})
   window.addEventListener('pagehide',saveRun)
   window.addEventListener('blur',()=>{if(mode==='play'&&!panel)pause();cancel()})
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden&&mode==='play'&&!panel)pause()
-    audio.background(document.hidden)
+    audio.background(graphicsLost||document.hidden)
   })
   window.addEventListener('pointerdown',()=>padActivity(false))
   window.addEventListener('keydown',e=>{
+    if(graphicsLost)return
     padActivity(false)
     if(panel==='photo'){
       if(e.code==='Tab'||((e.code==='Space'||e.code==='Enter')&&document.activeElement?.closest('#photo')))return
@@ -466,6 +505,7 @@ function input(){
 }
 const pressed=(a,b)=>Number(keys.has(a)||keys.has(b))
 function frame(now){
+  if(graphicsLost){last=now;requestAnimationFrame(frame);return}
   const stick=pad.poll()
   show('fps',data.stats===true&&mode==='play'&&!panel)
   if(mode==='play'&&!panel){
