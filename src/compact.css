@@ -88,7 +88,7 @@
   body[data-mode='home'] #scrim {
     background: linear-gradient(#030f18c7, transparent 39%, transparent 50%, #020a0eca 68%, #020c12 94%);
   }
-  body[data-mode='home']:has(#cover img[hidden]) #scrim {
+  body[data-mode='home']:where(:has(#cover img[hidden])) #scrim {
     background: linear-gradient(#020a0ee0, transparent 36%, transparent 46%, #020a0eca 62%, #020c12 95%);
   }
   body[data-mode='home'] #tools {

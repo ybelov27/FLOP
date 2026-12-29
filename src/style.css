@@ -187,7 +187,9 @@ body[data-mode='home'] #scrim {
     linear-gradient(#04101838, transparent 34%, transparent 63%, #030a0dba),
     radial-gradient(ellipse 60% 32% at 95% 0%, #030a0d95, transparent 67%);
 }
-body[data-mode='home']:has(#cover img[hidden]) #scrim,
+/* Keep the fallback and locker at equal specificity when the production
+   CSS optimizer groups both selectors. Portrait layouts shade vertically. */
+body[data-mode='home']:where(:has(#cover img[hidden])) #scrim,
 body[data-panel='locker'] #scrim {
   background:
     linear-gradient(90deg, #030b10f5, #041014bf 27%, transparent 57%),

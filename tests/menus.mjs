@@ -98,6 +98,16 @@ try {
   mobile.on('pageerror', (error) => errors.push(error.message))
   await mobile.goto(url, { timeout: 90000 })
   await mobile.waitForSelector('#splash', { state: 'hidden', timeout: 60000 })
+  // A CSS optimization used to put the dark desktop gradient over a fish's
+  // face on phones. The portrait design leaves the centre of the board clear.
+  await mobile.tap('#wardrobe')
+  const shading = () => mobile.locator('#scrim').evaluate((el) => getComputedStyle(el).backgroundImage)
+  assert.match(await shading(), /^radial-gradient/, 'Portrait locker lighting')
+  await mobile.setViewportSize({ width: 844, height: 390 })
+  assert.match(await shading(), /^linear-gradient/, 'Landscape locker lighting')
+  await mobile.setViewportSize({ width: 390, height: 844 })
+  assert.match(await shading(), /^radial-gradient/, 'Portrait lighting restored after rotation')
+  await mobile.tap('#done')
   for (const id of ['start', 'go', 'pause']) await mobile.tap('#' + id)
   const selected = () =>
     mobile.evaluate(() =>
