@@ -16,7 +16,9 @@
     "test:recovery": "node tests/recovery.mjs",
     "test:delivery": "node tests/delivery.mjs",
     "verify": "npm test && npm run build && node scripts/verify.mjs",
-    "verify:webkit": "npm test && npm run build && node scripts/verify.mjs --webkit"
+    "verify:webkit": "npm test && npm run build && node scripts/verify.mjs --webkit",
+    "offline": "node scripts/offline.mjs",
+    "test:offline": "node tests/browser.mjs --offline"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^6.0.0",

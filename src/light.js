@@ -1,3 +1,4 @@
+import {resource} from './resource.js'
 import * as T from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { reconstruction } from './upscale.js'
@@ -147,7 +148,7 @@ export function lens(canvas) {
     const sunset=i===2
     applySky(i)
     if(i&&!hdris.has(i)){
-      new HDRLoader().load('./environments/'+environments[i]+'.hdr',map=>{
+      new HDRLoader().load(resource('./environments/'+environments[i]+'.hdr'),map=>{
         map.mapping=T.EquirectangularReflectionMapping
         hdris.set(i,map);if(chapter===i)applySky(i)
       })

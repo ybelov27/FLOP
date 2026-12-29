@@ -3,11 +3,23 @@
 import assert from 'node:assert/strict'
 import {launch} from './engine.js'
 import {plan} from './pilot.js'
-const url=process.argv[2]||'http://localhost:4173/'
+import {pathToFileURL} from 'node:url'
+import {resolve} from 'node:path'
+const offline=process.argv[2]==='--offline'
+const url=offline?pathToFileURL(resolve('outputs/FLOP.html')).href:process.argv[2]||'http://localhost:4173/'
 const browser=await launch()
 try{
   const page=await browser.newPage({viewport:{width:780,height:440},deviceScaleFactor:.7})
   const errors=[]
+  if(offline){
+    await page.context().setOffline(true)
+    page.on('request',r=>{
+      if(/^https?:/.test(r.url()))errors.push('Network request in offline edition '+r.url())
+    })
+    page.on('console',m=>{
+      if(/Audio unavailable/.test(m.text()))errors.push(m.text())
+    })
+  }
   page.on('pageerror',e=>console.error(e.stack)||errors.push(e.stack))
   page.on('console',m=>{if(m.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY/.test(m.text())){console.error(m.text());errors.push(m.text())}})
   page.on('response',r=>{if(r.status()>=400)errors.push(r.url())})

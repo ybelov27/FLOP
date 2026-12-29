@@ -1,3 +1,4 @@
+import {resource} from './resource.js'
 // The music and room tones have crossfades baked into the MP3s. Keep each
 // loop on the Web Audio clock so a busy frame never delays a repeat.
 const locations = ['kitchen', 'market', 'pier']
@@ -52,7 +53,7 @@ export function soundtrack(settings) {
   function load(key) {
     if (sounds.has(key)) return Promise.resolve(sounds.get(key))
     if (loading.has(key)) return loading.get(key)
-    const pending = fetch('./audio/' + key + '.mp3')
+    const pending = fetch(resource('./audio/' + key + '.mp3'))
       .then((response) => {
         if (!response.ok) throw new Error('Audio unavailable')
         return response.arrayBuffer()

@@ -1,3 +1,4 @@
+import {resource} from './resource.js'
 import {loadAsset} from './assets.js'
 // Playable set pieces. All dimensions are in metres, with local y=0 at the
 // landing plane. Combine each material's details in one indexed mesh so that
@@ -99,7 +100,7 @@ function material(name) {
     const load = suffix => {
       const key = texture + suffix
       const folder = shared && texture !== 'rope' ? 'world' : 'props'
-      const map = images.get(key) ?? new THREE.TextureLoader().load('./models/' + folder + '/' + key + '.webp')
+      const map = images.get(key) ?? new THREE.TextureLoader().load(resource('./models/' + folder + '/' + key + '.webp'))
       map.wrapS = map.wrapT = THREE.RepeatWrapping
       map.anisotropy = 6
       return map

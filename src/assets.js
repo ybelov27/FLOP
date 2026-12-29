@@ -1,3 +1,4 @@
+import {resource} from './resource.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 const packs=typeof __FLOP_PACKS__==='undefined'?null:__FLOP_PACKS__
 const packed=new Map()
@@ -95,10 +96,10 @@ export function loadAsset(loader,url){
             loader.setMeshoptDecoder?.(MeshoptDecoder)
             result=await withBlob(file,src=>loader.loadAsync(src))
           }
-          else result=await loader.loadAsync(url)
+          else result=await loader.loadAsync(resource(url))
         }catch{
           if(!file)await new Promise(done=>setTimeout(done,320))
-          result=await loader.loadAsync(url)
+          result=await loader.loadAsync(resource(url))
         }
         if(file&&result.isTexture)surfaces.set(url,result)
         update(++finished/total)

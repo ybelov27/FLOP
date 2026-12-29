@@ -16,9 +16,9 @@ try {
     const pathname = new URL(route.request().url()).pathname
     if (pathname === '/')
       return route.fulfill({ contentType: 'text/html', body: '<title>Sound test</title>' })
-    if (pathname === '/audio.js') {
+    if (pathname === '/audio.js'||pathname === '/resource.js') {
       return route.fulfill({
-        path: fileURLToPath(new URL('../src/audio.js', import.meta.url)),
+        path: fileURLToPath(new URL('../src'+pathname, import.meta.url)),
         contentType: 'text/javascript',
       })
     }
