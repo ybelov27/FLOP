@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {lens} from './light.js'
-import {deck,hook} from './fixtures.js'
+import {deck,hook,loadFixtures} from './fixtures.js'
 import {preloadProps} from './props.js'
 import {buildWorld,loadScenery} from './world.js'
 import {effects} from './fx.js'
@@ -37,7 +37,7 @@ export async function createStage(canvas,quality){
   resize(quality)
   const loader=new GLTFLoader()
   const load=async name=>(await loader.loadAsync('./models/'+name+'.glb')).scene
-  const [salmon,goldfish,chef]=await Promise.all([load('salmon'),load('fish'),load('chef'),preloadProps(),loadScenery()])
+  const [salmon,goldfish,chef]=await Promise.all([load('salmon'),load('fish'),load('chef'),preloadProps(),loadScenery(),loadFixtures()])
   const fish=[rig(salmon),rig(goldfish)]
   chef.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true})
   const bobber=hook()
@@ -89,7 +89,8 @@ export async function createStage(canvas,quality){
     const side=skin?.73:1.34
     const roll=air?.11*Math.sin(t*16):side-.87*q
     const pressed=skin?.4:.245
-    const yaw=air?-Math.atan2(g.vx,g.vs): -g.aim
+    const rest=g.holding||Math.abs(g.aim)>.01?0:1
+    const yaw=air?-Math.atan2(g.vx,g.vs): -g.aim+rest*.86
     ang+=Math.atan2(Math.sin(yaw-ang),Math.cos(yaw-ang))*(1-Math.exp(-dt*17))
     hero.position.set(g.x,g.y+ground+(air?.15:q*(pressed-ground))+.015*Math.sin(6*t),-g.s)
     hero.rotation.set(pitch,ang,roll+(tail>0?2*PI*ease(tail/.43):0),'YXZ')
@@ -122,8 +123,8 @@ export async function createStage(canvas,quality){
       const s=g.pads.at(-1).s,final=g.chapter===2
       const a=modeTime
       const landing=1-ease(a/1.05)
-      hero.rotation.set(.12*Math.sin(t*5),2.69,side*.55,'YXZ')
-      hero.position.set(g.x*landing,ground+.08,-s+(pClamp(g.s,s))*landing)
+      hero.rotation.set(.06*Math.sin(t*5),2.69,-side*.55,'YXZ')
+      hero.position.set(g.x*landing,ground+.08+g.y,-s+(pClamp(g.s,s))*landing)
       const waterline=-3.48
       if(final){
         const jump=ease((a-.65)/1.1)
@@ -135,15 +136,17 @@ export async function createStage(canvas,quality){
         bobber.visible=a>1.75&&a<5.12
         bobber.position.set(6.02+pull,waterline+.19+bob+4*(1-ease((a-2.28)/.82)),-s+.55)
         chef.visible=true
+        chef.scale.setScalar(1)
         chef.position.set(2.3+pull*4,.04+pull*(waterline-2.85)+Math.sin(PI*pull)*2.3,-s-1)
         chef.rotation.set(0,1.06,-pull*2.8)
         if(a>=5&&a-dt<5)fx.burst(6.2,-3.3,-s-1,'water',135)
         const crane=ease((a-.6)/1.4)
-        pos.set(8.8,lerp(2.45,-1.9,crane),-s+5.8)
-        target.set(lerp(1.35,5,crane),lerp(.9,-2.75,crane),-s)
+        const reveal=ease((a-3.2)/.87)-ease((a-5.35)/1.1)
+        pos.set(8.8+reveal*2.7,lerp(2.45,-1.9,crane)+reveal*2.8,-s+5.8+4*reveal)
+        target.set(lerp(1.35,5,crane)-reveal,lerp(.9,-2.75,crane)+reveal*2.5,-s)
         fov=portrait?68:46
       }else{
-        pos.set(2.9,1.46,-s+3.5);target.set(0,.65,-s)
+        pos.set(2.9,g.y+1.46,-s+3.5);target.set(0,g.y+.5,-s)
         fov=portrait?63:38
       }
       camera.position.lerp(pos,spring*.64);look.lerp(target,spring*.64);camera.fov=mix(camera.fov,fov,spring)
@@ -154,14 +157,14 @@ export async function createStage(canvas,quality){
       follow=mix(follow,padY,1-Math.exp(-dt*4))
       const lift=clamp(g.y-follow,0,5)
       const ahead=g.holding?Math.sin(g.aim)*2.3:0
-      const dist=portrait?7.45:5.95
-      pos.set(g.x*.82+ahead*.34+(g.holding?(portrait?1.05:2.28):0),follow+(portrait?6.5:5.16)+lift*.4+motion*Math.sin(t*3.8)*.018,-g.s+dist)
-      target.set(g.x*.69+ahead,follow+.16+lift*.33,-g.s-(portrait?3.32:4.45))
+      const dist=portrait?6.98:5.15
+      pos.set(g.x*.82+ahead*.34+(g.holding?(portrait?1.05:2.28):0),follow+(portrait?5.86:4.71)+lift*.4+motion*Math.sin(t*3.8)*.018,-g.s+dist)
+      target.set(g.x*.69+ahead,follow+.16+lift*.33,-g.s-(portrait?3.1:3.65))
       const smooth=hardCut?1:1-Math.exp(-dt*9)
       camera.position.lerp(pos,smooth);look.lerp(target,smooth)
       camera.position.x+=motion*shake*(Math.random()-.5)
       camera.position.y+=motion*shake*(Math.random()-.5)
-      fov=(portrait?67:54)+motion*(clamp(fast-4,0,10)*.5+tail*8)
+      fov=(portrait?66:52)+motion*(clamp(fast-4,0,10)*.5+tail*8)
       camera.fov=mix(camera.fov,fov,smooth)
     }
     lastS=g.s

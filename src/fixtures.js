@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { ocean, water } from './light.js'
 import { hazard, hasHazard, px } from './sim.js'
@@ -37,48 +38,74 @@ function arch(g,label,w){
   box(g,0,5,0,w+.44,1.27,.17,ink)
   sign(g,label,5,5,'#0d5959')
 }
+let coinFace,rind,gullModel
+export async function loadFixtures(){
+  gullModel=(await new GLTFLoader().loadAsync('./models/herring_gull.glb')).scene
+  gullModel.traverse(m=>{if(m.isMesh){m.castShadow=m.receiveShadow=true;m.material.side=T.DoubleSide}})
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=512
+  const ctx=canvas.getContext('2d');ctx.translate(256,256)
+  ctx.fillStyle='#151515';ctx.fillRect(-256,-256,512,512)
+  ctx.strokeStyle='#bbb';ctx.lineWidth=6
+  for(const r of [188,227]){ctx.beginPath();ctx.arc(0,0,r,0,PI*2);ctx.stroke()}
+  ctx.fillStyle='#eee'
+  for(let i=0;i<48;i++){
+    ctx.rotate(PI/24);ctx.beginPath();ctx.arc(0,207,5,0,PI*2);ctx.fill()
+  }
+  ctx.beginPath();ctx.moveTo(160,0);ctx.bezierCurveTo(84,-90,-22,-78,-104,-14)
+  ctx.lineTo(-162,-66);ctx.lineTo(-147,0);ctx.lineTo(-162,69)
+  ctx.lineTo(-104,16);ctx.bezierCurveTo(-23,78,74,81,160,0);ctx.fill()
+  ctx.fillStyle='#222';ctx.beginPath();ctx.arc(100,-10,9,0,PI*2);ctx.fill()
+  ctx.lineWidth=8;ctx.strokeStyle='#222';ctx.beginPath();ctx.arc(120,0,56,2.36,3.95);ctx.stroke()
+  ctx.fillStyle='#bbb';ctx.font='48px "Anton"';ctx.textAlign='center'
+  ctx.fillText('FIN & SON',0,-87);ctx.fillText('01',0,138)
+  coinFace=new T.CanvasTexture(canvas)
+  const melon=document.createElement('canvas');melon.width=1024;melon.height=512
+  const c=melon.getContext('2d'), pixels=c.createImageData(1024,512)
+  for(let y=0;y<512;y++)for(let x=0;x<1024;x++){
+    const i=(y*1024+x)*4
+    const streak=Math.cos(x/1024*PI*24+Math.sin(y*.057+.02454*x)*.56+.45*Math.sin(y*.25+.092*x)+Math.random()*.54)
+    const v=(.68+.27*Math.sin(x*.11+y*.12)+.17*Math.random())*(streak>.16?.23:1)
+    pixels.data.set([23+107*v,56+116*v,23+35*v,255],i)
+  }
+  c.putImageData(pixels,0,0);rind=new T.CanvasTexture(melon);rind.colorSpace=T.SRGBColorSpace
+}
 function medal(g){
-  solid(g,new T.CylinderGeometry(.54,.54,.15,40),gold,0,0,0,{metalness:.58,emissive:0xff8500,emissiveIntensity:.46}).rotation.x=PI/2
+  const metal={metalness:.81,roughness:.29,emissive:0xc67918,emissiveIntensity:.28}
+  solid(g,new T.CylinderGeometry(.515,.515,.105,52),0xf0b954,0,0,0,metal).rotation.x=PI/2
   for(const s of [-1,1]){
-    solid(g,new T.TorusGeometry(.455,.048,8,32),0xffdd3a,0,0,s*.072,{metalness:.35,emissive:0xffa400,emissiveIntensity:1.2})
-    ball(g,.06,.025,s*.085,.227,.151,.066,0xfff1a1)
-    solid(g,new T.ConeGeometry(.18,.27,3),0xfff1a1,-.205,.025,s*.086).rotation.z=-PI*.5
-    ball(g,.17,.055,s*.144,.036,.039,.018,0x994317)
+    solid(g,new T.TorusGeometry(.495,.022,8,44),0xffcf7a,0,0,s*.05,metal)
+    solid(g,new T.CircleGeometry(.49,48),0xffcc7c,0,0,s*.056,{...metal,map:coinFace,bumpMap:coinFace,bumpScale:.74,emissiveMap:coinFace,emissiveIntensity:.83}).rotation.y=s===1?0:PI
   }
 }
 function dishes(g){
+  const profile=[[0,.011],[.3,.011],[.315,0],[.34,.002],[.348,.019],[.467,.034],[.589,.093],[.613,.115],[.611,.137],[.595,.144],[.581,.14],[.471,.084],[.35,.059],[0,.059]]
+  const ceramic=new T.LatheGeometry(profile.map(([x,y])=>new T.Vector2(x,y)),40)
   for(let i=0;i<5;i++){
-    const m=solid(g,new T.CylinderGeometry(.61,.45,.119,28),i%2?cream:0xc4dfe7,0,.06+i*.126,0)
-    m.rotation.z=Math.sin(i)*.058
-    solid(g,new T.TorusGeometry(.55,.024,5,28),0x138092,0,.122+i*.126,0).rotation.x=PI/2
+    const m=solid(g,ceramic,0xe5e4da,0,.087*i,0,{roughness:.16})
+    m.rotation.z=Math.sin(i)*.041
+    const rim=solid(g,new T.TorusGeometry(.596,.007,5,42),0x2d526a,0,.14+.087*i,0)
+    rim.rotation.set(PI/2,Math.sin(i)*.041,0)
   }
 }
 function knife(g){
-  box(g,0,.55,0,2.75,1.1,.142,steel,.07,{metalness:.86,roughness:.23})
-  box(g,0,.084,0,2.72,.15,.149,0xfafeff,.05,{metalness:.65})
-  box(g,2.1,.9,0,1.61,.32,.28,0x552a20,.13)
-  for(let i=0;i<3;i++)ball(g,1.67+i*.43,.91,.135,.076,.076,.025,gold)
-  ball(g,-1.067,.86,.07,.11,.11,.022,ink)
+  const shape=new T.Shape()
+  shape.moveTo(-1.36,.1);shape.quadraticCurveTo(-.25,-.09,1.32,.048)
+  shape.lineTo(1.32,.97);shape.lineTo(-1.32,.97);shape.closePath()
+  shape.holes.push(new T.Path().absarc(-1.065,.73,.088,0,2*PI,false))
+  const geo=new T.ExtrudeGeometry(shape,{depth:.063,bevelEnabled:true,bevelSegments:3,bevelSize:.022,bevelThickness:.02})
+  solid(g,geo,steel,0,0,-.033,{metalness:.92,roughness:.23})
+  box(g,.16,.083,0,2.36,.071,.105,0xf5fbff,.022,{metalness:.8,roughness:.19})
+  box(g,2.17,.82,0,1.75,.32,.25,0x392019,.11)
+  box(g,1.44,.82,0,.29,.328,.258,steel,.056,{metalness:.82})
+  for(let i=0;i<3;i++)ball(g,1.8+i*.48,.82,.125,.042,.042,.013,0xd5b985)
 }
 function melon(g){
-  const m=ball(g,0,0,0,.72,.72,.72,0x40852b)
-  for(let j=0;j<9;j++){
-    const arc=solid(g,new T.TorusGeometry(.68,.056,6,16,PI),0xa6d94a,0,0,0)
-    arc.rotation.order='YXZ';arc.rotation.z=Math.PI/2;arc.rotation.y=2*PI*j/9
-  }
-  m.material.roughness=.52
+  const m=solid(g,new T.SphereGeometry(.71,48,28),0xffffff,0,0,0,{map:rind,bumpMap:rind,bumpScale:.013,roughness:.41})
+  m.scale.z=1.14
+  ball(g,0,0,.80,.05,.046,.027,0x7c6426)
 }
-export function gull(g){
-  ball(g,0,0,0,.58,.32,.34,cream);ball(g,.42,.26,0,.3,.29,.29,0xffffff)
-  box(g,.755,.23,0,.42,.126,.22,gold,.06)
-  for(const s of [-1,1]){
-    ball(g,.53,.33,.244*s,.055,.065,.05,ink)
-    box(g,.54,.42,.24*s,.21,.042,.06,ink).rotation.z=-.29
-    const wing=new T.Group();g.add(wing);wing.name='wing'+s
-    ball(wing,0,.08,.61*s,.3,.085,.62,0xebeff0)
-    ball(wing,-.088,.08,s,.215,.08,.38,ink)
-    box(g,-.41,-.19,s*.14,.39,.075,.145,gold)
-  }
+function gull(g){
+  g.add(gullModel.clone())
 }
 export function deck(group,g){
   const animate=[],pools=[],pieces=[]
@@ -106,7 +133,7 @@ export function deck(group,g){
     const a=new T.Group();root.add(a)
     if(p.event==='gold'){
       medal(a);animate.push((g,t)=>{
-        a.visible=!g.tokens.has(p.i);a.position.y=1.2+Math.sin(t*3.2)*.12;a.rotation.y=t*2
+        a.visible=!g.tokens.has(p.i);a.position.y=1.2+Math.sin(t*3.2)*.12;a.rotation.y=.61*Math.sin(t*2);a.rotation.x=-.16
       })
     }
     if(p.event==='crash'){
@@ -122,8 +149,8 @@ export function deck(group,g){
         a.position.set(h.x-p.x,h.y-p.y,0)
         if(p.event==='melon')a.rotation.z=-a.position.x/.72
         if(p.event==='gull'){
-          a.rotation.y=Math.cos(g.t*2.5)>0?0:PI
-          for(const s of [-1,1])a.getObjectByName('wing'+s).rotation.x=s*Math.sin(g.t*11)*.58
+          a.rotation.y=Math.atan2(-.2*Math.sin(g.t*2.5),Math.cos(g.t*2.5))
+          for(const s of [-1,1])a.getObjectByName(s>0?'WingR':'WingL').rotation.x=s*Math.sin(g.t*10)*.47
         }
         if(g.stand===p.i||g.furthest>p.i)a.visible=false
         else a.visible=true
