@@ -1,8 +1,8 @@
 export const chapters = [
   {
     title: 'Off the menu', location: 'Fin & Son', time:'12:04 PM',
-    line: 'For six years, Finn was the restaurant mascot. Then the new chef saw the ticket.',
-    ticket:'1 × GOLDFISH   /   TO GO', mission: 'Get to the delivery cart!',
+    line: 'Finn grew up in the tank at Fin & Son. The new chef thought he was the special. Finn only read the last two words.',
+    ticket:'1 × SALMON   /   TO GO', mission: 'Get to the delivery cart!',
     finish: 'Special delivery', outro:'Finn landed in the express cart. The chef reported a missing lunch. The cart reported a missing brake.',
     goal: 'DELIVERY', par: 38,
     // Material, lateral offset, forward distance, height, width, depth, event
@@ -51,7 +51,7 @@ export const chapters = [
   },
   {
     title:'Pier pressure',location:'Sunset Bay',time:'6:46 PM',
-    line:'One pier between Finn and freedom. One hundred gulls between Finn and the pier. And a familiar white hat.',
+    line:'One pier between Finn and freedom. A flock of gulls between Finn and the pier. And a familiar white hat.',
     ticket:'ONE WAY   /   OPEN OCEAN', mission:'Beat the chef to open water!',
     finish:'Off the hook',outro:'The chef tried one last cast. Finn pulled. Tonight’s special at Fin & Son is now a salad.',
     goal:'OCEAN', par:48,
