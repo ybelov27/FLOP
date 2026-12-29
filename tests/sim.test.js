@@ -1,0 +1,55 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {game,tick,predict,hold,release,restore,step,px,gravity} from '../src/sim.js'
+import {chapters} from '../src/story.js'
+
+for(const [i,ch] of chapters.entries()){
+  test(ch.title+' can be cleared with all medals, without skipping or teleporting',()=>{
+    const g=game(i)
+    for(const p of g.pads.slice(1)){
+      // Plan only with the controls. Wait for a hazard if necessary.
+      let ok=false
+      for(let wait=0;wait<30&&!ok;wait++){
+        const tmp=structuredClone(g)
+        hold(tmp)
+        for(let n=0;n<8;n++){
+          const q=tmp.charge/.98
+          const spring=g.pads[g.stand].boost
+          const vy=(8.6+3.15*q)*(spring?1.12:1)
+          const dt=(vy+Math.sqrt(vy*vy+2*gravity*(tmp.y-p.y)))/gravity
+          const x=px(p,tmp.t+dt)-tmp.x
+          tmp.aim=Math.atan2(x,p.s-tmp.s)
+          const dist=Math.hypot(x,p.s-tmp.s)
+          tmp.charge=.98*Math.max(0,Math.min(1,(dist*2*vy/gravity/dt/(spring?1.34:1)-2.45)/7.7))
+        }
+        const pred=predict(tmp)
+        assert.equal(pred.pad?.i,p.i)
+        release(tmp)
+        while(tmp.stand<0&&!tmp.respawn)tick(tmp)
+        if(tmp.stand===p.i&&!tmp.bumped){
+          const [x,y,s]=pred.at(pred.end)
+          assert.ok(Math.hypot(tmp.x-x,tmp.y-y,tmp.s-s)<.15)
+          Object.assign(g,tmp);ok=true
+        }else for(let k=0;k<12;k++)tick(g)
+      }
+      assert.ok(ok,'cannot reach '+p.i)
+    }
+    assert.equal(g.won,true)
+    assert.equal(g.tokens.size,3)
+    assert.ok(g.damage>0)
+  })
+}
+test('a fall resets to last sink with loot intact',()=>{
+  const g=game()
+  g.checkpoint=4;g.tokens.add(2);restore(g)
+  g.aim=1.48; hold(g);g.charge=.92;release(g)
+  for(let n=0;n<3/step;n++)tick(g)
+  assert.equal(g.falls,1)
+  assert.equal(g.stand,4);assert.equal(g.tokens.size,1)
+})
+test('no second tail flick until landing',()=>{
+  const g=game();hold(g);release(g)
+  for(let i=0;i<38;i++)tick(g)
+  hold(g);tick(g);hold(g)
+  assert.equal(g.events.filter(e=>e.type==='tail').length,1)
+})
