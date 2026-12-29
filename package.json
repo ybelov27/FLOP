@@ -11,7 +11,8 @@
     "test:browser": "node tests/browser.mjs",
     "test:continue": "node tests/continue.mjs",
     "test:photo": "node tests/photo.mjs",
-    "test:audio": "node tests/audio.mjs"
+    "test:audio": "node tests/audio.mjs",
+    "test:touch": "node tests/touch.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^6.0.0",
