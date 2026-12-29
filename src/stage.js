@@ -1,3 +1,4 @@
+import {makePacer} from './pacer.js'
 import {ripples} from './ripples.js'
 import {loadAsset} from './assets.js'
 import * as T from 'three'
@@ -41,6 +42,7 @@ export async function createStage(canvas,quality){
   const load=async name=>(await loadAsset(loader, './models/'+name+'.glb')).scene
   const [salmon,goldfish,koi,chef]=await Promise.all([load('salmon'),load('fish'),load('koi'),load('chef'),preloadProps(),loadScenery(),loadFixtures()])
   const fish=[rig(salmon),rig(goldfish),rig(koi)]
+  const pacer=makePacer(scene,fish)
   chef.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true})
   const bobber=hook()
   const thread=new T.Line(new T.BufferGeometry().setFromPoints([new V(),new V(),new V()]),new T.LineBasicMaterial({color:0xf2eee1,transparent:true,opacity:.92}))
@@ -77,7 +79,7 @@ export async function createStage(canvas,quality){
     if(e.type==='fall'){fx.burst(x,-3.22,z,'water',68);shake=.18}
     if(e.type==='win'){fx.burst(x,y+2,z,'confetti',120)}
   }
-  function update(g,t,dt,mode,modeTime,skin,reduced){
+  function update(g,t,dt,mode,modeTime,skin,reduced,replay=null){
     const title=mode==='home'||mode==='intro'||mode==='locker', movie=mode==='movie'||mode==='end'
     const portrait=camera.aspect<.9, ratio=camera.aspect
     const spring=1-Math.exp(-dt*8)
@@ -214,6 +216,7 @@ export async function createStage(canvas,quality){
     else camera.clearViewOffset()
     camera.updateProjectionMatrix()
     fx.update(g,t,dt,mode==='play',hero.rotation.y)
+    pacer.update(g,replay)
     if(movie){
       fx.shadow.visible=!g.chapter||g.chapter===1
       fx.shadow.position.copy(hero.position)
@@ -241,7 +244,7 @@ export async function createStage(canvas,quality){
       camera.fov=2*Math.atan(1.62/(Math.min(camera.aspect,1.72)*distance*pose.zoom))*180/PI
       camera.lookAt(anchor)
       camera.updateProjectionMatrix()
-      fx.hideGuide()
+      fx.hideGuide();pacer.hide()
       render(g.s,distance)
       if(onImage)canvas.toBlob(onImage,'image/png')
     }finally{

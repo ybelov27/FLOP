@@ -1,3 +1,4 @@
+import {createTape,readTape} from './ghost.js'
 import {createPhoto} from './photo.js'
 import {makeController} from './controller.js'
 import {readSave, capture, resume, finish, medalCount, saveLabel, nextChapter} from './progress.js'
@@ -43,11 +44,30 @@ function saveRun(){
   if(mode!=='play'||g.won)return
   capture(data,g);save()
 }
+let race=null,recorder=null
+const tapeKey=i=>'flop-ghost-v1-'+i
+function bestRun(i){
+  try{
+    const saved=JSON.parse(localStorage.getItem(tapeKey(i)))
+    const track=readTape(saved?.track)
+    if(track&&[0,1,2].includes(saved.skin))return {...track,skin:saved.skin}
+  }catch{}
+  return null
+}
+function saveBest(){
+  if(!recorder)return
+  const track=recorder.finish(g)
+  if(!track||g.t>=(bestRun(g.chapter)?.duration??Infinity))return
+  try{
+    localStorage.setItem(tapeKey(g.chapter),JSON.stringify({skin:data.skin,track}))
+  }catch{} // A full browser quota should not interrupt the results screen.
+}
 function freshStart(){
   const i=g.chapter
   data.runs[i]=null
   if(data.current===i)data.current=null
-  save();setup(i);play()
+  const rival=race?bestRun(i):null
+  save();setup(i);play(rival)
 }
 const audio=soundtrack(data)
 let stage,g=game(),mode='loading',panel='',before='',clock=0,elapsed=0,accum=0,pointer=null,toast=0,banner=0
@@ -176,7 +196,7 @@ function state(next){
   set('collection',icon('fish')+'<b>'+String(sum()).padStart(2,'0')+'</b><span>/ 09</span>')
   audio.quiet(next==='intro')
 }
-function setup(i){audio.location(i);g=game(i);stage.reset(g);toast=banner=0;set('message','');set('callout','')}
+function setup(i){race=recorder=null;audio.location(i);g=game(i);stage.reset(g);toast=banner=0;set('message','');set('callout','')}
 function home(){saveRun();setup(0);state('home')}
 function modal(name,body,closable=true){
   cancel()
@@ -195,14 +215,19 @@ function button(id,label,style='secondary'){return '<button class="'+style+'" id
 function rows(items){return items.map(([a,b])=>'<div class="row"><b>'+a+'</b><span>'+b+'</span></div>').join('')}
 function intro(i){
   setup(i);state('intro')
-  const c=chapters[i],saved=data.runs[i]
+  const c=chapters[i],saved=data.runs[i],best=saved?null:bestRun(i)
   const resumeText=saved?(saveLabel(data,i)+' · '+format(saved.t)+' · '+saved.tokens.length+'/3 medals'):personalize(c.ticket)
-  modal('intro','<small>Chapter 0'+(i+1)+' &nbsp; / &nbsp; '+c.time+'</small><h2>'+c.title+'</h2><p>'+personalize(c.line)+'</p><div class="ticket">'+resumeText+'</div><p>'+c.mission+'</p><div class="stack">'+button('go',(saved?'Resume':'Begin')+icon('arrow'),'primary')+(saved?button('newRun','Restart chapter'):'')+'</div>')
+  modal('intro','<small>Chapter 0'+(i+1)+' &nbsp; / &nbsp; '+c.time+'</small><h2>'+c.title+'</h2><p>'+personalize(c.line)+'</p><div class="ticket">'+resumeText+'</div><p>'+c.mission+'</p><div class="stack">'+button('go',(saved?'Resume':'Begin')+icon('arrow'),'primary')+(saved?button('newRun','Restart chapter'):best?button('race','Race ghost · '+format(best.duration)):'')+'</div>')
   bind('go',()=>{if(saved)resume(data,g);play()})
   if(saved)bind('newRun',freshStart)
+  if(best)bind('race',()=>play(best))
 }
-function play(){
+function play(rival=null){
+  race=rival
+  recorder=g.t===0?createTape(data.skin):null
   state('play')
+  show('ghostTimer',!!race)
+  if(race)set('ghostTimer','Ghost · '+format(race.duration))
   set('zone','Chapter 0'+(g.chapter+1)+' &nbsp; / &nbsp; '+chapters[g.chapter].location)
   set('chapter',chapters[g.chapter].title)
   hud()
@@ -283,7 +308,7 @@ function locker(){
   bind('done',close)
 }
 function win(){
-  finish(data,g);save()
+  finish(data,g);save();saveBest()
   if(g.chapter===0)audio.sound('cart',.7)
   if(g.chapter===1)audio.sound('ferry',.72)
   previousShotTime=0;state('movie');movie()
@@ -304,9 +329,10 @@ function movie(){
 }
 function end(){
   const final=g.chapter===2,c=chapters[g.chapter]
+  const result=race?Math.abs(g.t-race.duration)<.005?['Ghost','Tie']:[(g.t<race.duration?'Beat ghost by':'Behind ghost by'),Math.abs(g.t-race.duration).toFixed(2)+'s']:null
   audio.cut();state('end');elapsed=8
   modal('results','<small>'+(final?'The end · '+sum()+'/9 medals':'Chapter 0'+(g.chapter+1)+' complete')+'</small><h2>'+c.finish+'</h2><p>'+(final?personalize(c.outro):'Next up, '+chapters[g.chapter+1].location+'.')+'</p>'+
-  rows([['Time',format(g.t)+' / '+c.par+'s target'],['Medals',g.tokens.size+' / 3'],['Flops',g.jumps+' jumps · '+g.falls+' retries'],['Broken dishes','$'+g.damage+' · On the house']])+
+  rows([['Time',format(g.t)+' / '+c.par+'s target'],...(result?[result]:[]),['Medals',g.tokens.size+' / 3'],['Flops',g.jumps+' jumps · '+g.falls+' retries'],['Broken dishes','$'+g.damage+' · On the house']])+
   '<div class="stack">'+button('next',final?'Main menu':'Next chapter','primary')+button('again','Play again')+'</div>',false)
   bind('next',()=>final?home():intro(g.chapter+1))
   bind('again',freshStart)
@@ -455,6 +481,7 @@ function frame(now){
       const time=g.t
       while(accum>=step){
         tick(g,x,y)
+        recorder?.sample(g)
         if(data.assist&&g.holding){
           aimOffset=clamp(aimOffset+x*1.6*step,-1.48,1.48)
           g.aim=clamp(leadAngle(g)+aimOffset,-1.48,1.48)
@@ -474,7 +501,7 @@ function frame(now){
   }
   if(panel==='photo')photo.render(redraw)
   else if((mode!=='home'||data.skin!==0||panel==='locker')&&(redraw||!panel||mode==='home'||mode==='intro'||mode==='end')){
-    stage.update(g,clock,panel&&mode==='play'?0:dt,panel==='locker'?'locker':mode,elapsed,panel==='locker'?preview:data.skin,data.reduced)
+    stage.update(g,clock,panel&&mode==='play'?0:dt,panel==='locker'?'locker':mode,elapsed,panel==='locker'?preview:data.skin,data.reduced,mode==='play'&&race?{skin:race.skin,pose:race.at(g.t)}:null)
   }
   redraw=false
   if(!ready){show('splash',false);ready=true}

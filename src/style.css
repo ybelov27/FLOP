@@ -179,3 +179,6 @@ body[data-panel=photo] #game:active{cursor:grabbing}
   #photoBar{gap:0}
   #photoSave{min-width:120px;margin:0 2px}
 }
+
+#ghostTimer{position:absolute;right:0;top:100%;color:#a1ffeb;text-transform:none;letter-spacing:.02em;text-shadow:0 2px 5px #000}
+@media(max-aspect-ratio:9/10){#ghostTimer{top:82%}}

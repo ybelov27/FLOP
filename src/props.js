@@ -353,8 +353,8 @@ function board(b, w, d) {
     ingredient(b, 'CitrusSlice', [-1.53, .001, 1.03], -.188, .822)
     ingredient(b, 'Basil', [-1.8, 0, 2.16], .77, .972, 0xecdcb9)
     ingredient(b, 'Rosemary', [-.632, 0, 1.93], .345, .747, 0xb6bd94)
-    ingredient(b, 'CitrusHalf', [.32, .002, -1.773], .29, .932, 0xfcedcf)
-    ingredient(b, 'Basil', [-.067, 0, -1.493], 1.18, 1.04)
+    ingredient(b, 'CitrusHalf', [1.68, .002, -1.773], .29, .932, 0xfcedcf)
+    ingredient(b, 'Basil', [1.26, 0, -1.493], 1.18, 1.04)
     ingredient(b, 'Rosemary', [1.35, 0, .604], .204, 1.43, 0xa1b4ae)
     ingredient(b, 'Rosemary', [1.514, 0, .319], -.081, 1.09, 0xb4cab5)
     for (let j = 0; j < 26; j++) {

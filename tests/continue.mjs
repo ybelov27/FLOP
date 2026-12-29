@@ -42,7 +42,7 @@ try{
     await step(shot.wait)
     await page.mouse.move(390,221)
     await page.mouse.down()
-    await page.mouse.move(390+shot.angle*257.4,221)
+    await page.mouse.move(Math.round(390+shot.angle*257.4),221)
     await step(shot.duration)
     await page.mouse.up()
     await step(shot.flight)
