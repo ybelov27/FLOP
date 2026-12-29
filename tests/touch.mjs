@@ -1,6 +1,7 @@
 // Browser touchscreen events in a clean, phone-sized profile. The browser
 // exposes only the animation clock. No save state or unlocks are injected.
 import assert from 'node:assert/strict'
+import { titleCheck } from './artwork.js'
 import { launch, isWebkit } from './engine.js'
 import { game, hold, tick, leadAngle, predict, release, px } from '../src/sim.js'
 
@@ -55,6 +56,7 @@ try {
     hasTouch: true,
     reducedMotion: 'reduce',
   })
+  const checkTitle = titleCheck(page, true)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => {
@@ -189,6 +191,7 @@ try {
     await tap('#skin' + i)
     await step(1)
     assert.equal((await save()).skin, i)
+    await checkTitle(i === 1 ? 'gordon' : 'sumi')
   }
   assert.deepEqual(errors, [])
   console.log('Touch campaign passed with all nine medals and both fish unlocked')

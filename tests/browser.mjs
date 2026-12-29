@@ -1,6 +1,7 @@
 // Run against a served production build, using Chrome or WebKit.
 // Drive only DOM controls and clock. No game-state hooks or test modes.
 import assert from 'node:assert/strict'
+import { checkPictures, titleCheck } from './artwork.js'
 import { launch } from './engine.js'
 import { plan } from './pilot.js'
 import { pathToFileURL } from 'node:url'
@@ -12,6 +13,7 @@ const url = offline
 const browser = await launch()
 try {
   const page = await browser.newPage({ viewport: { width: 780, height: 440 }, deviceScaleFactor: 0.7 })
+  const checkTitle = titleCheck(page, false)
   const errors = []
   if (offline) {
     await page.context().setOffline(true)
@@ -85,6 +87,7 @@ try {
   await press('#help')
   await press('#ok')
   await press('#chapters')
+  await checkPictures(page, '.landscape', 3)
   assert.equal(await page.locator('#level1').isDisabled(), true)
   await press('#level0')
   for (let chapter = 0; chapter < 3; chapter++) {
@@ -114,7 +117,9 @@ try {
     [3, 3, 3],
   )
   await press('#wardrobe')
+  await checkPictures(page, '.portrait', 3)
   await press('#skin1')
+  await checkTitle('gordon')
   console.log(await mode())
   await step(1)
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('flop-v1')).skin), 1)
@@ -122,6 +127,7 @@ try {
   await step(2)
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('flop-v1')).skin), 2)
   await press('#done')
+  await checkTitle('sumi')
   await press('#start')
   assert.match(await page.textContent('#panel'), /Sumi grew up/)
   await press('#race')

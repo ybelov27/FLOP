@@ -74,6 +74,32 @@ Keep the checked-in `cover.blend` for its packed wood textures and build `salmon
 
 Append `cpu` to force CPU rendering. Rendering a final image replaces its file in `public/`.
 
+## Alternate covers
+
+The two unlockable fish have individual poses, eye focus, lighting and portrait lens settings. Build Gordon from `fish.blend` and Sumi from `koi.blend`. Their WebP covers in `src/ui/` share the packed board textures from `cover.blend`. The following commands render the desktop and phone images in sequence and leave Finn's editable cover project untouched.
+
+```sh
+for fish in gordon sumi
+do
+  "${BLENDER:-blender}" -b --factory-startup --disable-autoexec --python-exit-code 1 -t 5 -P art/cover.py -- final "$fish"
+  "${BLENDER:-blender}" -b --factory-startup --disable-autoexec --python-exit-code 1 -t 5 -P art/cover.py -- final "$fish" phone
+done
+```
+
+## Menu artwork
+
+The title lettering and brush masks are original paths textured with a deterministic grain pass. [ink.mjs](ink.mjs) prints the masks. [portraits.py](portraits.py) renders transparent close-ups of the three fish and the minted medal in Cycles. [icons.mjs](icons.mjs) packs the renders as WebP files.
+
+Run these commands at the repository root after installing the npm dependencies. The portrait script reads the checked-in Blender projects and writes intermediate images under `.cache/cast-ui/final/`.
+
+```sh
+node art/ink.mjs
+"${BLENDER:-blender}" -b --factory-startup --disable-autoexec --python-exit-code 1 -P art/portraits.py -- final
+node art/icons.mjs
+```
+
+The chapter stills in [src/ui](../src/ui/) use the game's 3D scenes with cameras and lighting set up for the menu. The market sailboat was repositioned for this shot. The browser crops the same images into vertical chapter panels or wide strips on a phone. The fish locker uses the live game models.
+
 ## Art credits
 
 The Blender generators in this directory create the models and procedural surfaces. The chopping block in the title uses Rob Tuytel's [Fine Grained Wood](https://polyhaven.com/a/fine_grained_wood) from Poly Haven, released under CC0. The game uses Poly Haven's CC0 [Kloofendal 48d Partly Cloudy Pure Sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) and [Industrial Sunset Pure Sky](https://polyhaven.com/a/industrial_sunset_puresky) for outdoor lighting in [light.js](../src/light.js).

@@ -4,6 +4,7 @@ Recommended Blender 5.3. Run from the project root
   blender -b --factory-startup -P art/cover.py -- draft
   blender -b --factory-startup -P art/cover.py -- final
   blender -b --factory-startup -P art/cover.py -- final phone
+Append gordon or sumi to pose another fish. This preserves the Finn project.
 
 Wet chopping block uses Rob Tuytel's CC0 Fine Grained Wood, Poly Haven
 https://polyhaven.com/a/fine_grained_wood
@@ -31,7 +32,10 @@ args = sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else []
 FINAL = 'final' in args
 PROOF = 'proof' in args
 PHONE = 'phone' in args
-SAVE = (FINAL and not PHONE) or 'save' in args
+GORDON = 'gordon' in args
+SUMI = 'sumi' in args
+CAST = 'Gordon' if GORDON else 'Sumi' if SUMI else 'Finn'
+SAVE = CAST == 'Finn' and ((FINAL and not PHONE) or 'save' in args)
 rng = random.Random(7212)
 random01 = rng.random
 rand = rng.uniform
@@ -43,6 +47,8 @@ s = bpy.context.scene
 s.name = 'First light • Fin & Son'
 s.render.engine = 'CYCLES'
 s.cycles.samples = 96 if FINAL else 20 if PROOF else 6
+if FINAL and PHONE and CAST != 'Finn':
+    s.cycles.samples = 64
 s.cycles.use_denoising = True
 s.cycles.use_adaptive_sampling = True
 s.cycles.adaptive_threshold = 0.009 if FINAL else 0.03
@@ -63,9 +69,10 @@ s.render.resolution_percentage = 100
 s.render.image_settings.file_format = 'WEBP' if FINAL else 'PNG'
 s.render.image_settings.quality = 93
 s.render.image_settings.color_mode = 'RGB'
-label = '-phone' if PHONE else ''
+label = ('' if CAST == 'Finn' else '-' + CAST.lower()) + ('-phone' if PHONE else '')
 s.render.filepath = str(
-    ROOT / f'public/cover{label}.webp' if FINAL else TMP / (('proof' if PROOF else 'draft') + label + '.png')
+    ROOT / ('public' if CAST == 'Finn' else 'src/ui') / f'cover{label}.webp'
+    if FINAL else TMP / (('proof' if PROOF else 'draft') + label + '.png')
 )
 s.view_settings.view_transform = 'AgX'
 s.view_settings.look = 'AgX - High Contrast'
@@ -414,9 +421,12 @@ for i in range(300):
 
 # Use the actual game fish. Mould its lower flank around the block and give
 # the wet skin a physically separate, microscopically rippled clear layer.
-group('02   |   Finn')
-with bpy.data.libraries.load(str(ROOT / 'art/salmon.blend'), link=False) as (src, dst):
-    dst.objects = [n for n in src.objects if n.startswith('Finn |') and not n.endswith('catchlights')]
+group('02   |   ' + CAST)
+source = 'fish' if GORDON else 'koi' if SUMI else 'salmon'
+with bpy.data.libraries.load(str(ROOT / 'art' / (source + '.blend')), link=False) as (src, dst):
+    # The goldfish predates Finn's salmon model and uses the Finn node prefix.
+    prefix = 'Sumi |' if SUMI else 'Finn |'
+    dst.objects = [n for n in src.objects if n.startswith(prefix) and not n.endswith('catchlights')]
 for image in bpy.data.images:
     if image.packed_file:
         image.filepath_raw = '//cover_textures/' + Path(image.filepath).name
@@ -425,25 +435,39 @@ fish = dst.objects
 
 def pose(pos):
     x, y, z = pos
-    rear = max(0, -y - 0.294)
+    rear = max(0, -y - (0.277 if GORDON else 0.294))
     twist = 0.58 - 0.29 * rear - 0.123 * y
-    z *= 1.115
+    if GORDON:
+        twist = 0.33 - 0.21 * rear - 0.072 * y
+    elif SUMI:
+        twist = 0.54 - 0.36 * rear - 0.074 * y
+    else:
+        z *= 1.115
     Y = y
     X = x * cos(twist) + z * sin(twist)
     Z = -x * sin(twist) + z * cos(twist)
-    angle = 1.57 + 0.442
-    arc = rear * 2.02
-    Y += rear - sin(arc) / 2.02 + Z * sin(arc) + 0.128 * rear * rear
+    angle = 1.57 + (0.395 if GORDON else 0.442)
+    curl = 1.54 if GORDON else 2.06 if SUMI else 2.02
+    arc = rear * curl
+    Y += rear - sin(arc) / curl + Z * sin(arc) + 0.128 * rear * rear
     Z *= cos(arc)
-    zbase = 0.042 + 0.140 * exp(-(((y - 0.2) / 0.637) ** 2)) + (1 - cos(arc)) / 2.02
-    xworld = 0.737 + X * cos(angle) - Y * sin(angle) - 0.102 * rear**2
-    yworld = 0.014 + Y * cos(angle) + X * sin(angle) - 0.06 * rear * rear + 0.026 * sin(4 * y)
-    zworld = zbase + Z
+    if GORDON:
+        zbase = 0.073 + 0.251 * exp(-(((y - 0.30) / 0.591) ** 2))
+    elif SUMI:
+        zbase = 0.069 + 0.120 * exp(-(((y - 0.26) / 0.625) ** 2))
+    else:
+        zbase = 0.042 + 0.140 * exp(-(((y - 0.2) / 0.637) ** 2))
+    zbase += (1 - cos(arc)) / curl
+    scale = 0.885 if GORDON else 1.0
+    xworld = (0.693 if GORDON else 0.737) + scale * (X * cos(angle) - Y * sin(angle) - 0.102 * rear**2)
+    yworld = 0.014 + scale * (Y * cos(angle) + X * sin(angle) - 0.06 * rear * rear + 0.026 * sin(4 * y))
+    zworld = scale * (zbase + Z)
     if zworld < 0.012:
         zworld = 0.0008 + 0.0112 * exp((zworld - 0.012) * 89.0)
     return V((xworld, yworld, zworld))
 
 
+seen_materials = set()
 for o in fish:
     folder.objects.link(o)
     uv = {}
@@ -452,7 +476,7 @@ for o in fish:
         uv = {loop.vertex_index: tuple(data[loop.index].uv) for loop in o.data.loops}
     for v in o.data.vertices:
         x, y, z = v.co
-        if 'fins' in o.name and 0.231 < y < 0.635 and z < -0.02 and abs(x) > 0.029:
+        if CAST == 'Finn' and 'fins' in o.name and 0.231 < y < 0.635 and z < -0.02 and abs(x) > 0.029:
             u, t = uv[v.index]
             a = t * 2.0 - 1.0
             k = -1.0 if x < 0 else 1.0
@@ -464,11 +488,23 @@ for o in fish:
                 - 0.0027 * sin(32 * pi * t) * u
             )
             x = k * (0.054 + 0.147 * u**0.747 - 0.049 * u * u + 0.0024 * cos(32 * pi * t) * u)
+        if SUMI and 'fins' in o.name and 0.12 < y < 0.57 and z < -0.025 and abs(x) > 0.069:
+            # Let the two broad pectorals lie against the block.
+            u, t = uv[v.index]
+            z -= 0.082 * u ** 1.44
+            x *= 1 + 0.062 * u
+        if GORDON and 'fins' in o.name and y > -0.29:
+            u, t = uv[v.index]
+            z -= 0.108 * u ** 1.76
         v.co = pose((x, y, z))
     o.data.update()
     mat = o.data.materials[0]
+    # The dorsal and paired fins of the goldfish share a material.
+    if mat.name in seen_materials:
+        continue
+    seen_materials.add(mat.name)
     bs = shader(mat)
-    if 'scales' in o.name:
+    if 'scales' in o.name or 'carp' in o.name:
         skin = o
         setv(bs, 'Coat Weight', 0.66)
         setv(bs, 'Coat Roughness', 0.123)
@@ -513,7 +549,7 @@ for o in fish:
         ss = o.modifiers.new('Lens', 'SUBSURF')
         ss.levels = 1
         ss.render_levels = 2
-    elif 'face' in o.name:
+    elif 'face' in o.name or 'lips' in o.name:
         setv(bs, 'Coat Weight', 0.59)
         setv(bs, 'Coat Roughness', 0.101)
         relief(mat, noise(mat, 99, 3), 0.31, 0.0018)
@@ -523,10 +559,10 @@ for o in fish:
         setv(bs, 'Transmission Weight', 0.295)
         setv(bs, 'Coat Weight', 0.24)
         relief(mat, noise(mat, 124, 3), 0.43, 0.00121)
-eye = pose((-0.074, 0.89, 0.04))
+eye = pose((-0.272, 0.813, 0.098) if GORDON else (-0.125, 0.827, 0.033) if SUMI else (-0.074, 0.89, 0.04))
 for i in range(1072):
     p = rng.choice(skin.data.polygons)
-    if p.normal.z < -0.12 or (eye - p.center).length < 0.046:
+    if p.normal.z < -0.12 or (eye - p.center).length < (0.183 if GORDON else 0.046):
         continue
     c = p.center.lerp(rng.choice([skin.data.vertices[n].co for n in p.vertices]), random01())
     r = 0.00205 + 0.012 * random01() ** 4.21
@@ -949,8 +985,8 @@ s.world = world
 rect('Clouds through the shoji', (0.72, 2.146, 1.137), (0.7, -0.11, 0.09), 1.192, 0.422, 25, '80D0FF', 93)
 rect('Bounce card', (0.118, -2.1, 1.52), (0.31, 0, 0.14), 1.811, 1.272, 31, 'B9E1FB', 112)
 rect('Hot edge', (2.89, 1.16, 0.788), (0.79, 0.13, 0.27), 1.28, 0.115, 44, 'FFAB57', 108)
-rect('Catchlight', (-0.647, -0.855, 1.324), (0.041, -0.36, 0.109), 0.145, 0.423, 8, 'DDF3FF', 38)
-spot('Break in the cloud', (2.91, 0.83, 2.44), (0.311, -0.106, 0.168), 365, 'FFDAA1', 17, 0.073, 0.81)
+rect('Catchlight', (-0.647, -0.855, 1.324), (0.041, -0.36, 0.109), 0.145, 0.423, 5 if SUMI else 8, 'DDF3FF', 38)
+spot('Break in the cloud', (2.91, 0.83, 2.44), (0.311, -0.106, 0.168), 288 if SUMI else 365, 'FFDAA1', 17, 0.073, 0.81)
 rect('Lantern spill', (0.11, 2.35, 1.02), (0.3, 2.6, 0.32), 0.46, 0.29, 9, 'FF9444')
 spot('Lemon', (-0.15, 0.6, 1.56), (0.055, 0.358, 0.124), 51, 'FFCD73', 32, 0.068, 0.61)
 spot('Spray', (2.25, 0.8, 1.041), (1.29, 0.31, 0.25), 26, 'B2D4EF', 36, 0.042, 0.75)
@@ -978,17 +1014,19 @@ aim(cam, (0, 0.0, 0.224))
 cam.rotation_euler.rotate_axis('Z', -0.053)
 cam.data.lens = 56.25
 cam.data.dof.use_dof = True
-cam.data.dof.aperture_fstop = 0.72
+cam.data.dof.aperture_fstop = 0.91 if GORDON else 0.72
 cam.data.dof.aperture_blades = 8
 cam.data.dof.focus_distance = (cam.location - eye).dot(cam.rotation_euler.to_matrix() @ V((0, 0, 1)))
 print('Focus', eye, cam.data.dof.focus_distance)
 mobile = obj('Phone camera', bpy.data.cameras.new('Phone portrait'))
-mobile.location = (0.461, -4.8, 1.821)
-aim(mobile, (0.458, 0, 0.217))
+# Pull back to keep Gordon's taller crest clear of the portrait title.
+phone_x = 0.693 if GORDON else 0.58 if SUMI else 0.458
+mobile.location = (phone_x + 0.003, -4.8, 1.821)
+aim(mobile, (phone_x, 0, 0.344 if GORDON else 0.184 if SUMI else 0.217))
 mobile.rotation_euler.rotate_axis('Z', -0.048)
-mobile.data.lens = 47.32
+mobile.data.lens = 35.24 if GORDON else 42.44 if SUMI else 47.32
 mobile.data.dof.use_dof = True
-mobile.data.dof.aperture_fstop = 0.63
+mobile.data.dof.aperture_fstop = 0.48 if GORDON else 0.53 if SUMI else 0.63
 mobile.data.dof.aperture_blades = 8
 mobile.data.dof.focus_distance = (mobile.location - eye).dot(mobile.rotation_euler.to_matrix() @ V((0, 0, 1)))
 s.camera = mobile if PHONE else cam
