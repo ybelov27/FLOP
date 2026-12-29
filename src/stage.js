@@ -41,6 +41,9 @@ export async function createStage(canvas,quality){
   const fish=[rig(salmon),rig(goldfish)]
   chef.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true})
   const bobber=hook()
+  const thread=new T.Line(new T.BufferGeometry().setFromPoints([new V(),new V(),new V()]),new T.LineBasicMaterial({color:0xf2eee1,transparent:true,opacity:.92}))
+  thread.frustumCulled=false
+  scene.add(thread)
   const fx=effects(scene)
   scene.add(chef,salmon,goldfish,bobber)
   const worlds=new Map()
@@ -77,7 +80,7 @@ export async function createStage(canvas,quality){
     const spring=1-Math.exp(-dt*8)
     const motion=reduced?0:1
     shake*=Math.exp(-dt*11);impact=Math.max(0,impact-dt);tail=Math.max(0,tail-dt)
-    moveWorld(t,dt);moveDeck(g,t)
+    moveWorld(t,dt,g.s);moveDeck(g,t,movie?Math.min(modeTime,4.45):0)
     const {model:hero,wave,amt}=fish[skin]
     fish.forEach(({model},i)=>model.visible=i===skin)
     const q=power(g),air=g.stand<0
@@ -94,7 +97,7 @@ export async function createStage(canvas,quality){
     ang+=Math.atan2(Math.sin(yaw-ang),Math.cos(yaw-ang))*(1-Math.exp(-dt*17))
     hero.position.set(g.x,g.y+ground+(air?.15:q*(pressed-ground))+.015*Math.sin(6*t),-g.s)
     hero.rotation.set(pitch,ang,roll+(tail>0?2*PI*ease(tail/.43):0),'YXZ')
-    chef.visible=false;bobber.visible=false
+    chef.visible=false;bobber.visible=false;thread.visible=false
     let fov=51,offsetX=0,offsetY=0,focus=0
     if(title){
       const intro=mode==='intro'
@@ -130,7 +133,7 @@ export async function createStage(canvas,quality){
         const jump=ease((a-.65)/1.1)
         const pull=ease((a-4.3)/.83)
         const bob=Math.sin(t*4)*.049
-        hero.position.set(lerp(0,4.95,jump)+pull*1.1,lerp(.34,waterline+.13,jump)+Math.sin(jump*PI)*1.48+bob,-s+.35)
+        hero.position.set(lerp(0,4.95,1-(1-jump)**2)+pull*1.1,lerp(.34,waterline+.13,jump*jump)+Math.sin(jump*PI)*1.88+bob,-s+.35)
         hero.rotation.set(.6*Math.sin(jump*PI*2),-1.33+pull*.32,.02,'YXZ')
         amt.value=.19+pull*.11
         bobber.visible=a>1.75&&a<5.12
@@ -139,6 +142,17 @@ export async function createStage(canvas,quality){
         chef.scale.setScalar(1)
         chef.position.set(2.3+pull*4,.04+pull*(waterline-2.85)+Math.sin(PI*pull)*2.3,-s-1)
         chef.rotation.set(0,1.06,-pull*2.8)
+        thread.visible=bobber.visible
+        if(thread.visible){
+          const point=thread.geometry.attributes.position
+          const hand=chef.localToWorld(new V(-.969,2.14,.02))
+          const x=hand.x,y=hand.y
+          point.setXYZ(0,x,y,hand.z)
+          point.setXYZ(1,(bobber.position.x+x)/2,(bobber.position.y+1+y)/2-.43*(1-pull),-s+.175)
+          point.setXYZ(2,bobber.position.x,bobber.position.y+1,-s+.55)
+          point.needsUpdate=true
+        }
+        if(a>=1.68&&a-dt<1.68)fx.burst(5,-3.29,-s+.26,'water',80)
         if(a>=5&&a-dt<5)fx.burst(6.2,-3.3,-s-1,'water',135)
         const crane=ease((a-.6)/1.4)
         const reveal=ease((a-3.2)/.87)-ease((a-5.35)/1.1)
@@ -146,8 +160,18 @@ export async function createStage(canvas,quality){
         target.set(lerp(1.35,5,crane)-reveal,lerp(.9,-2.75,crane)+reveal*2.5,-s)
         fov=portrait?68:46
       }else{
-        pos.set(2.9,g.y+1.46,-s+3.5);target.set(0,g.y+.5,-s)
-        fov=portrait?63:38
+        const shot=Math.min(a,4.45)
+        const market=g.chapter===1
+        const drift=shot*shot*(market?.49:.57)
+        const bend=market?0:.47*Math.sin(shot*1.7)*Math.min(1,shot)
+        const reveal=ease((shot-.18)/2.46)
+        hero.position.x+=bend
+        hero.position.z-=drift
+        hero.position.y+=.19*Math.pow(Math.sin(12*shot),8)
+        amt.value=.25
+        pos.set(2.7+reveal*2.2,g.y+1.78+reveal*1.05,-s+3.32+reveal*3.5-drift*.62)
+        target.set(bend,g.y+.38-reveal*1.39,-s-drift)
+        fov=portrait?75:39+reveal*10
       }
       camera.position.lerp(pos,spring*.64);look.lerp(target,spring*.64);camera.fov=mix(camera.fov,fov,spring)
     }else{
@@ -173,7 +197,12 @@ export async function createStage(canvas,quality){
     else camera.clearViewOffset()
     camera.updateProjectionMatrix()
     fx.update(g,t,dt,mode==='play',hero.rotation.y)
-    if(movie)fx.shadow.visible=false
+    if(movie){
+      fx.shadow.visible=!g.chapter||g.chapter===1
+      fx.shadow.position.copy(hero.position)
+      fx.shadow.position.y=g.y+.052
+      fx.shadow.material.opacity=.78
+    }
     render(g.s,focus)
   }
   return {reset,update,event,resize}

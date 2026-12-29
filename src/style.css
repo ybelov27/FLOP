@@ -37,7 +37,10 @@ svg{width:1.3em;height:1.3em;flex-shrink:0;stroke:currentColor;stroke-width:1.85
 #help,#reset{bottom:var(--inset);left:var(--inset)}
 #help{left:var(--edge);gap:12px}
 #cover{background-size:cover;background-position:50% 50%;opacity:0}
-body[data-mode=home] #cover{opacity:1}
+#cover img{display:block;width:100%;height:100%;object-fit:cover;object-position:58% 50%}
+body[data-mode=home] #cover{opacity:1;animation:appear .38s}
+body[data-mode=home][data-skin="1"] #cover{opacity:0}
+body[data-mode=home][data-skin="0"] #scrim{background:linear-gradient(90deg,#02090bbd,transparent 49%),linear-gradient(0deg,#02090b88,transparent 37%,transparent 78%,#02090b42)}
 #scrim{background:linear-gradient(90deg,rgba(2,9,11,.9) 0%,rgba(5,12,12,.67) 23%,rgba(3,8,8,.1) 61%,transparent),linear-gradient(0deg,#04080990,transparent 33%,transparent 80%,#0309094d);opacity:0;transition:opacity .32s}
 body[data-mode=home] #scrim,body[data-mode=intro] #scrim{opacity:1}
 #home{position:absolute;left:var(--edge);top:48%;transform:translateY(-50%);animation:appear .72s}
@@ -105,7 +108,8 @@ body[data-mode=intro] #panel{width:min(39vw,520px)}
   h1 span{font-size:min(24vw,15vh)}h1 small{font-size:min(2.35vw,1.48vh)}
   #mainmenu{margin:0}#mainmenu button{font-size:19px;min-height:42px}
   #scrim{background:linear-gradient(0deg,#02090cf7,rgba(4,12,12,.72) 25%,transparent 53%,#031015ac)}
-  #cover{background-position:66% 50%}
+  body[data-mode=home][data-skin="0"] #scrim{background:linear-gradient(#030b0dca,transparent 42%,transparent 53%,#020a0dce 78%,#02090bea)}
+  #cover img{object-position:28% 50%}
   body[data-mode=intro] #overlay{place-items:end start;background:linear-gradient(0deg,#040b0efa,#040b0ee8 32%,transparent 82%)}
   body[data-mode=intro] #panel{width:100%}
   .ticket{margin:12px 0;padding:12px 0}
@@ -131,3 +135,5 @@ body[data-mode=intro] #panel{width:min(39vw,520px)}
   #message{top:13%}#callout{top:22%}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+#renderInfo{color:var(--dim);font-size:clamp(11px,1.34vmin,14px);letter-spacing:.02em;margin:9px 0 4px;font-variant-numeric:tabular-nums}
+#fps{position:absolute;right:calc(var(--inset) + 10px);bottom:calc(var(--inset) + 52px);font-size:13px;font-weight:750;font-variant-numeric:tabular-nums}

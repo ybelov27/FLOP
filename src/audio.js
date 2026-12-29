@@ -1,9 +1,9 @@
 const locations=['kitchen','market','pier']
-const library=['slap','air','coin','spring','paper','splash','crash','knife','gull','ferry',...locations,'caper']
+const library=['slap','air','coin','spring','paper','splash','crash','knife','gull','ferry','cart','bell','reel','boat',...locations,'caper']
 
 export function soundtrack(settings){
   let ctx,master,music,atmos,foley,scene=0,quiet=false
-  const sounds={},beds={}
+  const sounds={},beds={},transients=new Set()
   function mix(){
     if(!ctx)return
     const set=(gain,v)=>gain.gain.setTargetAtTime(v,ctx.currentTime,.095)
@@ -50,7 +50,8 @@ export function soundtrack(settings){
     pos.pan.value=Math.min(1,Math.max(-1,pan));pos.connect(foley)
     const gain=channel(pos,volume)
     const src=source(key,gain,rate)
-    src.onended=()=>{gain.disconnect();pos.disconnect()}
+    transients.add(src)
+    src.onended=()=>{transients.delete(src);gain.disconnect();pos.disconnect()}
   }
   function chirp(from,to,length=.17,vol=.1,delay=0){
     if(!ctx||!settings.sound)return
@@ -62,6 +63,6 @@ export function soundtrack(settings){
     osc.connect(amp);osc.start(t);osc.stop(t+length+.02)
     osc.onended=()=>amp.disconnect()
   }
-  return {start,sound,chirp,mix,quiet(on){quiet=on;mix()},location(i){scene=i;mix()},
+  return {start,sound,chirp,mix,cut(){for(const clip of transients)clip.stop()},quiet(on){quiet=on;mix()},location(i){scene=i;mix()},
     background(hidden){if(ctx){if(hidden)ctx.suspend();else ctx.resume()}}}
 }

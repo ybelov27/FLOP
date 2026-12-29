@@ -84,7 +84,7 @@ export function lens(canvas) {
       if(blur>0.01){
         float z=texture2D(depth,v).r;
         float dist=(.08*170.)/(170.-z*(170.-.08));
-        float coc=smoothstep(.18,.86,abs(1.-focus/dist))*blur;
+        float coc=focus>6.?smoothstep(13.,42.,dist)*blur:smoothstep(.18,.86,abs(1.-focus/dist))*blur;
         if(coc>.04){
           vec3 avg=col;
           vec2 dir=vec2(1.,0.);
@@ -123,7 +123,7 @@ export function lens(canvas) {
   skydome.renderOrder=-20
   scene.add(skydome)
   const dir=new T.Vector3()
-  let quality='high',chapter=0
+  let quality='high',chapter=0,maxQuality=true
   const hdris=new Map()
   const environments=['','kloofendal_48d_partly_cloudy_puresky','industrial_sunset_puresky']
   function applySky(i){
@@ -162,34 +162,35 @@ export function lens(canvas) {
   }
   function resize(q=quality){
     quality=q
+    maxQuality=q==='native'||q==='high'
     const w=innerWidth,h=innerHeight
     camera.aspect=w/h;camera.updateProjectionMatrix()
-    const limit=q==='high'?4400000:q==='balanced'?2800000:1400000
+    const limit=q==='native'?8294400:q==='high'?4400000:q==='balanced'?2800000:1400000
     const pixelRatio=Math.min(devicePixelRatio,Math.sqrt(limit/(w*h)))
     renderer.setPixelRatio(pixelRatio); renderer.setSize(w,h,false)
     const out=renderer.getDrawingBufferSize(new T.Vector2())
-    const scale=Math.min(q==='high'?1:q==='balanced'?.77:.59,Math.sqrt((q==='high'?2350000:q==='eco'?680000:1330000)/(out.x*out.y)))
+    const scale=q==='native'?1:Math.min(q==='high'?1:q==='balanced'?.77:.59,Math.sqrt((q==='high'?2350000:q==='eco'?680000:1330000)/(out.x*out.y)))
     const width=Math.max(1,Math.round(out.x*scale)),height=Math.max(1,Math.round(out.y*scale))
-    const samples=Math.min(q==='high'?4:q==='balanced'?2:0,renderer.capabilities.maxSamples)
+    const samples=Math.min(maxQuality?4:q==='balanced'?2:0,renderer.capabilities.maxSamples)
     if(buffer.samples!==samples){buffer.dispose();buffer.samples=samples}
     buffer.setSize(width,height)
     bloom.setSize(Math.floor(width*.55),Math.floor(height*.55))
     u.pixel.value.set(1/width,1/height)
     fsr.resize(width,height,out.x,out.y)
     canvas.dataset.resolution=hdr?width+'×'+height+' → '+out.x+'×'+out.y:out.x+'×'+out.y
-    canvas.dataset.filter=hdr?(width<out.x?'FSR 1 · EASU + RCAS':'MSAA + RCAS'):'MSAA'
+    canvas.dataset.filter=hdr?((samples?samples+'× MSAA · ':'')+(width<out.x?'FSR 1 · EASU + RCAS':'RCAS')):'MSAA'
   }
   function render(s,focus=0,fade=1){
     skydome.position.copy(camera.position)
     sun.target.position.set(0,0,-Math.round((s+4)*8)/8)
     sun.position.copy(sun.target.position).add(dir)
     if(!hdr){renderer.setRenderTarget(null);renderer.render(scene,camera);return}
-    u.focus.value=focus;u.blur.value=focus?Math.min(buffer.height/115,10):0
+    u.focus.value=focus||9;u.blur.value=focus?(focus>6?Math.min(buffer.height/320,3):Math.min(buffer.height/115,10)):(maxQuality?Math.min(buffer.height/385,3):0)
     u.fade.value=fade
     u.toneMappingExposure.value=renderer.toneMappingExposure
-    u.rays.value=quality==='high'&&chapter===0?.0034:0
+    u.rays.value=maxQuality&&chapter===0?.0034:0
     renderer.setRenderTarget(buffer);renderer.render(scene,camera)
-    if(quality==='high')bloom.render(renderer,null,buffer)
+    if(maxQuality)bloom.render(renderer,null,buffer)
     u.camShadow.value.multiplyMatrices(sun.shadow.matrix,camera.matrixWorld)
     u.lightDepth.value=sun.shadow.map.texture
     renderer.setRenderTarget(fsr.encoded);quad.render(renderer)
@@ -200,8 +201,8 @@ export function lens(canvas) {
 }
 
 export function water(w,d,sunset=false){
-  const mat=new T.MeshPhysicalMaterial({color:sunset?0x098bb1:0x17adc2,roughness:.18,metalness:.12,
-    clearcoat:.85,clearcoatRoughness:.08,envMapIntensity:1.5})
+  const mat=new T.MeshPhysicalMaterial({color:sunset?0x234854:0x26505a,roughness:.092,metalness:.38,
+    clearcoat:.85,clearcoatRoughness:.08,envMapIntensity:1.08})
   const time={value:0}
   mat.onBeforeCompile=shader=>{
     shader.uniforms.clockT=time
@@ -215,9 +216,9 @@ export function water(w,d,sunset=false){
       vec2 p=sea.xz;
       float a=sin(1.7*p.x+2.3*p.y+t)+sin(2.7*p.x-3.1*p.y-t*.74);
       float b=cos(6.*p.x+1.7*p.y-t)+sin(11.*p.y+a*1.6+t);
-      normal=normalize(normal+mat3(viewMatrix)*vec3(.1*a+.044*b,0.,.09*b));
+      normal=normalize(normal+mat3(viewMatrix)*vec3(.031*a+.025*b,0.,.038*b));
       float edge=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.65,.91,1.),.7*edge+.22*smoothstep(1.5,2.,b));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.65,.91,1.),.42*edge+.036*smoothstep(1.5,2.,b));
     `)
   }
   const m=new T.Mesh(new T.PlaneGeometry(w,d,Math.max(5,Math.ceil(w)),Math.ceil(d*1.5)).rotateX(-Math.PI/2),mat)

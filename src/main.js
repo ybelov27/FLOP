@@ -31,7 +31,7 @@ try{Object.assign(data,JSON.parse(localStorage.getItem(key)||'{}'))}catch{}
 function save(){try{localStorage.setItem(key,JSON.stringify(data))}catch{}}
 const audio=soundtrack(data)
 let stage,g=game(),mode='loading',panel='',before='',clock=0,elapsed=0,accum=0,pointer=null,toast=0,banner=0
-let last=0,ready=false,cinemaSplash=false
+let last=0,ready=false,previousShotTime=0,frames=0,measureStart=0
 const keys=new Set()
 const sum=()=>data.records.reduce((n,r)=>n+(r?.gold||0),0)
 function toggleAudio(){
@@ -53,7 +53,7 @@ function buttons(){
 function cancel(){keys.clear();pointer=null;g.holding=false;g.charge=0}
 function state(next){
   cancel();mode=next;elapsed=0;accum=0;panel=before=''
-  document.body.dataset.mode=next;document.body.dataset.panel=''
+  document.body.dataset.skin=data.skin;document.body.dataset.mode=next;document.body.dataset.panel=''
   show('overlay',false)
   for(const id of ['home','help','collection'])show(id,next==='home')
   show('tools',next==='home'||next==='play')
@@ -110,15 +110,23 @@ function help(){
   ])+'<div class="stack">'+button('ok','Got it','primary')+'</div>')
   bind('ok',close)
 }
+function updateRenderInfo(){
+  if(!$('renderInfo'))return
+  const {resolution,filter}=$('game').dataset
+  $('renderInfo').textContent=filter+'   /   '+resolution
+}
 function settings(){
   const choice=(id,label,value)=>'<button class="setting" id="'+id+'"><span>'+label+'</span><b>'+value+icon('arrow')+'</b></button>'
   const slider=(id,label)=>'<label class="setting"><span>'+label+'</span><input aria-label="'+label+'" type="range" id="'+id+'" min="0" max="100" value="'+Math.round(data[id]*100)+'"></label>'
   modal('settings','<small>Preferences</small><h2>Settings</h2><div class="stack">'+
-    choice('quality','Rendering',{high:'Cinematic',balanced:'Balanced',eco:'Performance'}[data.quality])+
+    choice('quality','Rendering',{native:'Native',high:'Cinematic',balanced:'Balanced',eco:'Performance'}[data.quality])+
+    '<div id="renderInfo"></div>'+choice('stats','FPS counter',data.stats?'On':'Off')+
     choice('motion','Camera shake',data.reduced?'Off':'On')+
     choice('soundToggle','Master sound',data.sound?'On':'Off')+slider('music','Music')+slider('effects','Sound effects')+
     button('ok','Back','primary')+'</div>')
-  bind('quality',()=>{data.quality={high:'balanced',balanced:'eco',eco:'high'}[data.quality];stage.resize(data.quality);save();settings()})
+  updateRenderInfo()
+  bind('stats',()=>{data.stats=!data.stats;save();settings()})
+  bind('quality',()=>{data.quality={high:'balanced',balanced:'eco',eco:'native',native:'high'}[data.quality];stage.resize(data.quality);save();settings()})
   bind('motion',()=>{data.reduced=!data.reduced;save();settings()});bind('soundToggle',toggleAudio);bind('ok',close)
   for(const id of ['music','effects'])$(id).oninput=e=>{data[id]=Number(e.target.value)/100;audio.mix();save()}
 }
@@ -135,23 +143,33 @@ function locker(){
     const lock=i&&count<3
     return '<button class="choice '+(data.skin===i?'selected':'')+'" id="skin'+i+'" '+(lock?'disabled':'')+'>'+icon('fish')+'<div>'+label+'<span>'+(lock?'Finish chapters with 3 medals in total':i?'All fins, no brakes':'Fresh out of patience')+'</span></div>'+icon(lock?'lock':data.skin===i?'check':'arrow')+'</button>'
   }).join('')+'</div>')
-  for(let i=0;i<2;i++)bind('skin'+i,()=>{data.skin=i;save();close()})
+  for(let i=0;i<2;i++)bind('skin'+i,()=>{data.skin=i;document.body.dataset.skin=i;save();close()})
 }
 function win(){
   const r=data.records[g.chapter]
   data.records[g.chapter]={time:Math.min(g.t,r?.time??Infinity),gold:Math.max(g.tokens.size,r?.gold??0)}
   data.unlocked=Math.max(data.unlocked,g.chapter+1);save()
-  if(g.chapter===1)audio.sound('ferry',.88);cinemaSplash=false;state('movie');movie()
+  if(g.chapter===0)audio.sound('cart',.7)
+  if(g.chapter===1)audio.sound('ferry',.72)
+  previousShotTime=0;state('movie');movie()
 }
 function movie(){
   const final=g.chapter===2
-  set('caption',final?(elapsed<2?'At last. The ocean.':elapsed<4.3?'Wait. Is that the chef’s hook?':'<b>FINN PULLED FIRST.</b>'):chapters[g.chapter].outro)
-  if(final&&!cinemaSplash&&elapsed>=5){audio.sound('splash');cinemaSplash=true}
+  const line=final?(elapsed<2?'At last. The ocean.':elapsed<4.3?'Wait. Is that the chef’s hook?':'<b>Finn pulled first.</b>'):
+    g.chapter===0?(elapsed<2.05?'The chef reported a missing lunch.':'The cart reported a missing brake.'):
+    (elapsed<2.05?'The last ferry cost one lemon.':'Fortunately, Finn had stolen two.')
+  set('caption',line)
+  const crossed=t=>previousShotTime<t&&elapsed>=t
+  if(final&&crossed(1.65))audio.sound('splash',.76)
+  if(final&&crossed(2.32))audio.sound('reel',.44)
+  if(final&&crossed(5))audio.sound('splash',1,.69)
+  if(g.chapter===1&&crossed(.91))audio.sound('boat',.6)
+  previousShotTime=elapsed
   if(elapsed>(final?7.3:4.5))end()
 }
 function end(){
   const final=g.chapter===2,c=chapters[g.chapter]
-  state('end');elapsed=8
+  audio.cut();state('end');elapsed=8
   modal('results','<small>'+(final?'The end · '+sum()+'/9 medals':'Chapter 0'+(g.chapter+1)+' complete')+'</small><h2>'+c.finish+'</h2><p>'+(final?c.outro:'Next up, '+chapters[g.chapter+1].location+'.')+'</p>'+
   rows([['Time',format(g.t)+' / '+c.par+'s target'],['Medals',g.tokens.size+' / 3'],['Flops',g.jumps+' jumps · '+g.falls+' retries'],['Broken dishes','$'+g.damage+' · On the house']])+
   '<div class="stack">'+button('next',final?'Main menu':'Next chapter','primary')+button('again','Play again')+'</div>',false)
@@ -174,7 +192,7 @@ function effects(){
         if(e.center&&g.combo>1)say('Perfect ×'+g.combo,false,.95)
         if(e.fresh&&chapters[g.chapter].remarks[e.p.i])say(chapters[g.chapter].remarks[e.p.i],true,2.45)
         break
-      case 'save':audio.chirp(480,880,.29);say('Checkpoint!');break
+      case 'save':audio.sound('bell',.36,1.12);say('Checkpoint!');break
       case 'smash':audio.sound('crash',.62);say('+$'+(125+e.p.i*25)+' damage!');break
       case 'token':audio.sound('coin',.55,.96+.06*g.tokens.size);say('Medal '+g.tokens.size+' / 3');break
       case 'fall':audio.sound(g.chapter?'splash':'slap');say(['Wrong way!','Still raw.','Gravity wins.','Call a cod.'][g.falls%4],false,.65);break
@@ -205,7 +223,7 @@ function hud(){
   }
 }
 function input(){
-  window.addEventListener('resize',()=>stage.resize(data.quality))
+  window.addEventListener('resize',()=>{stage.resize(data.quality);updateRenderInfo()})
   window.addEventListener('blur',()=>{if(mode==='play'&&!panel)pause();cancel()})
   document.addEventListener('visibilitychange',()=>audio.background(document.hidden))
   window.addEventListener('keydown',e=>{
@@ -261,6 +279,14 @@ function input(){
 }
 const pressed=(a,b)=>Number(keys.has(a)||keys.has(b))
 function frame(now){
+  show('fps',data.stats===true&&mode==='play'&&!panel)
+  if(mode==='play'&&!panel){
+    frames++
+    if(now-measureStart>650){
+      set('fps',Math.round(frames*1000/(now-measureStart))+' FPS')
+      frames=0;measureStart=now
+    }
+  }else{frames=0;measureStart=now}
   const dt=Math.min(.074,Math.max(0,(now-last)/1000));last=now
   if(!panel||mode==='home'||mode==='intro'){
     clock+=dt;elapsed+=dt
@@ -281,7 +307,7 @@ function frame(now){
       effects();hud()
     }else if(mode==='movie')movie()
   }
-  stage.update(g,clock,dt,mode,elapsed,data.skin,data.reduced)
+  if((mode!=='home'||data.skin===1)&&(!panel||mode==='home'||mode==='intro'||mode==='end'))stage.update(g,clock,dt,mode,elapsed,data.skin,data.reduced)
   if(!ready){show('splash',false);ready=true}
   requestAnimationFrame(frame)
 }

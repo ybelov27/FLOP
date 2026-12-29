@@ -4,7 +4,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { ocean, water } from './light.js'
 import { hazard, hasHazard, px } from './sim.js'
 import { chapters } from './story.js'
-import { platform } from './props.js'
+import { modelGroup } from './world.js'
+import { platform, ferryDeck } from './props.js'
 const PI=Math.PI
 const cream=0xfff2ca,ink=0x133345,red=0xf1371c,gold=0xffad0e,steel=0xacc4cf
 function solid(g,geo,c,x,y,z,options={}){
@@ -107,6 +108,33 @@ function melon(g){
 function gull(g){
   g.add(gullModel.clone())
 }
+function transport(i,p){
+  const root=new T.Group()
+  if(i===0){
+    const cart=modelGroup('cart')
+    cart.position.y=-3.88;cart.scale.set(1.49,1.15,2.67)
+    root.add(cart)
+    const steel={roughness:.23,metalness:.85}
+    box(root,0,-.012,0,p.w,.08,p.d,0xb8bdc1,.038,steel)
+    for(const side of [-1,1]){
+      const stack=new T.Group()
+      dishes(stack);stack.position.set(2.06*side,-1.44,1.1);root.add(stack)
+      stack.scale.y=1.24
+    }
+    const plate=new T.Group();root.add(plate)
+    plate.position.set(0,-.85,2.92);sign(plate,'FIN & SON',.36,2.76,'#353e3c')
+  }else{
+    const boat=modelGroup('dory')
+    boat.rotation.y=PI;boat.scale.set(2.43,2.96,1.73);boat.position.y=-3.57;root.add(boat)
+    root.add(ferryDeck())
+    for(const side of [-1,1]){
+      box(root,side*3.3,.22,0,.14,.49,5.7,0xcfc7a9)
+      const life=solid(root,new T.TorusGeometry(.53,.132,10,36),0xb6441d,side*3.16,.57,.57)
+      life.rotation.y=PI/2
+    }
+  }
+  return root
+}
 export function deck(group,g){
   const animate=[],pools=[],pieces=[]
   if(g.chapter){
@@ -114,7 +142,7 @@ export function deck(group,g){
     sea.position.set(0,-3.48,-56);group.add(sea);pools.push(sea)
   }
   for(const p of g.pads){
-    const root=platform(p.kind,p.w,p.d)
+    const root=p.event==='end'&&g.chapter!==2?transport(g.chapter,p):platform(p.kind,p.w,p.d)
     group.add(root);root.position.set(p.x,p.y,-p.s)
     pieces.push(root)
     if(p.event==='move')animate.push((g)=>root.position.x=px(p,g.t))
@@ -128,6 +156,13 @@ export function deck(group,g){
     if(p.event==='end'){
       const finish=new T.Group();root.add(finish);finish.position.z=-1.82
       arch(finish,chapters[g.chapter].goal,p.w*.84)
+      animate.push((g,t,shot)=>{
+        finish.visible=!g.won&&shot===0
+        const drift=shot*shot*(g.chapter===0?.57:.49)
+        root.position.z=-p.s-(g.chapter===2?0:drift)
+        root.rotation.z=g.chapter===1?Math.sin(t*2)*.013:0
+        if(g.chapter===0)root.position.x=.47*Math.sin(shot*1.7)*Math.min(1,shot)
+      })
     }
     if(!p.event||p.event==='move')continue
     const a=new T.Group();root.add(a)
@@ -158,9 +193,9 @@ export function deck(group,g){
       })
     }
   }
-  return (g,t)=>{
+  return (g,t,shot)=>{
     for(const pool of pools)pool.userData.time.value=t
-    for(const f of animate)f(g,t)
+    for(const f of animate)f(g,t,shot)
     pieces.forEach((obj,i)=>obj.visible=g.pads[i].s>g.s-15&&g.pads[i].s<g.s+69)
   }
 }
@@ -169,7 +204,7 @@ export function hook(){
   const g=new T.Group()
   const path=new T.CatmullRomCurve3([new T.Vector3(0,1,0),new T.Vector3(0,.15,0),new T.Vector3(.13,0,0),new T.Vector3(.32,.05,0),new T.Vector3(.36,.23,0)])
   solid(g,new T.TubeGeometry(path,32,.026,8),steel,0,0,0,{metalness:.75})
-  solid(g,new T.CylinderGeometry(.008,.008,9,6),cream,0,5.5,0)
+  
   ball(g,0,1.1,0,.19,.25,.19,red)
   ball(g,0,1.02,0,.184,.175,.184,cream)
   return g
