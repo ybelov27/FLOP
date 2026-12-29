@@ -29,33 +29,6 @@ function canvas(w, h, draw) {
   return texture
 }
 
-function surfaceMap(kind) {
-  const rng = randomSequence(81)
-  return canvas(512, 512, (ctx, w, h) => {
-    const image = ctx.createImageData(w, h)
-    const phase = rng() * TAU
-    for (let y = 0; y < h; y++) {
-      const slub = rng() * 10
-      for (let x = 0; x < w; x++) {
-        const u = x / w * TAU, v = y / h * TAU
-        const bend = Math.sin(u * 2 + Math.sin(v * 3)) * .04 + Math.sin(u * 4 - v) * .016
-        const vein = Math.sin(27 * (v + bend) + phase + Math.sin(u + v * 8))
-        let value = kind === 'wood'
-          ? 218 + vein * 11 + Math.cos(v * 7 + u + bend) * 7 + rng() * 21 - slub
-          : 229 + Math.sin(7 * v + Math.cos(5 * u)) * 3 + rng() * 25
-        if (kind === 'tile') {
-          if (x % 64 < 2 || y % 64 < 2) value = 106
-          else if (x % 64 < 4 || y % 64 < 4) value = 255
-          else value -= 12 * Math.sin(7 * Math.floor(y / 64) + 18 * Math.floor(x / 64))
-        }
-        const i = (y * w + x) * 4
-        image.data[i] = image.data[i + 1] = image.data[i + 2] = value
-        image.data[i + 3] = 255
-      }
-    }
-    ctx.putImageData(image, 0, 0)
-  })
-}
 
 function makeStage(group, chapter, length) {
   const rng = randomSequence(965 + chapter)
@@ -65,15 +38,12 @@ function makeStage(group, chapter, length) {
   const animate = []
   const batches = new Map()
   const standard = (opts = {}) => new T.MeshStandardMaterial({ roughness: .73, ...opts })
-  const textured = (kind, roughness, bumpScale, extra = {}) => {
-    const map = surfaceMap(kind)
-    return standard({ map, bumpMap: map, roughnessMap: map, bumpScale, roughness, ...extra })
-  }
+
   const materials = {
     paint: standard(),
     wax: standard({ roughness: .27, metalness: .08 }),
-    wood: textured('wood', .56, .022),
-    plaster: textured('wall', .98, .022),
+    wood: standard({ roughness: .56 }),
+    plaster: standard({ roughness: .98 }),
     gold: standard({ roughness: .31, metalness: .58 }),
     iron: standard({ roughness: .39, metalness: .41 }),
     glow: standard({ emissive: 0xffb34d, emissiveIntensity: .94 }),
@@ -114,20 +84,20 @@ function makeStage(group, chapter, length) {
   const shapes = {
     cube: new T.BoxGeometry(),
     ball: new T.SphereGeometry(1, 10, 6),
-    porcelain: new T.SphereGeometry(1, 20, 13),
-    berry: new T.IcosahedronGeometry(1),
-    stone: new T.DodecahedronGeometry(1),
+    hawser: new T.CylinderGeometry(1, 1, 1, 8, 1, true),
     column: new T.CylinderGeometry(1, 1, 1, 14),
     rod: new T.CylinderGeometry(1, 1, 1, 7),
-    taper: new T.CylinderGeometry(.7, 1, 1, 11),
     cone: new T.ConeGeometry(1, 1, 16),
-    ring: new T.TorusGeometry(1, .087, 7, 32),
+    coil: new T.TorusGeometry(1, .163, 6, 19),
     tube: new T.TorusGeometry(1, .22, 8, 24),
     plane: new T.PlaneGeometry(),
     pennant,
   }
   if (chapter > 0) {
-    materials.deck = new T.MeshStandardMaterial({ side: T.DoubleSide, roughness: .42, vertexColors: true })
+    const uv = shapes.hawser.attributes.uv
+    for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getY(j) * 1.42, uv.getX(j))
+    const ropeUV = shapes.coil.attributes.uv
+    for (let j = 0; j < ropeUV.count; j++) ropeUV.setX(j, ropeUV.getX(j) * 1.53)
     shapes.umbrella = patch(4, 4, (u, v) => {
       const a = u * PI / 4
       return [Math.cos(a) * v, 1 - v * v - .14 * v * Math.sin(PI * u), Math.sin(a) * v]
@@ -183,7 +153,7 @@ function makeStage(group, chapter, length) {
         mesh.setMatrixAt(i, transforms[i])
         mesh.setColorAt(i, color.setHex(tints[i]))
       }
-      mesh.castShadow = ['paint', 'wax', 'wood', 'iron', 'textile', 'foliage', 'deck', 'walnut', 'alloy', 'enamel', 'metalSheet', 'veneer', 'chrome'].includes(finish)
+      mesh.castShadow = ['paint', 'wax', 'wood', 'iron', 'textile', 'linen', 'sailcloth', 'walnut', 'alloy', 'enamel', 'metalSheet', 'veneer', 'chrome', 'weathered', 'botanical', 'cloth', 'painted'].includes(finish)
       mesh.receiveShadow = !['glow', 'shade', 'frosted', 'contact', 'lampPool', 'bulb'].includes(finish)
       mesh.matrixAutoUpdate = false
       target.add(mesh)
@@ -258,69 +228,115 @@ function steam({ group, animate }, origin) {
 // All Blender modules are authored facing +Z with zero at their support plane.
 // Browser-side instancing lets the game reuse them without cloning geometry.
 const scenery = { models: new Map(), finishes: {} }
+export function sceneryFinish(name) {
+  return scenery.finishes[name]
+}
+
+// Cinematics share the exact geometry and material resources used by the set.
+export function modelGroup(name) {
+  const group = new T.Group()
+  group.name = name
+  for (const { geometry, finish } of scenery.models.get(name) ?? []) {
+    const mesh = new T.Mesh(geometry, scenery.finishes[finish])
+    mesh.castShadow = mesh.receiveShadow = true
+    group.add(mesh)
+  }
+  return group
+}
+
 let ready
 export function loadScenery() {
-  if (!ready) ready = loadKitchen()
+  if (!ready) ready = loadWorldModels()
   return ready
 }
 
-async function loadKitchen() {
-  const loader = new T.TextureLoader()
-  async function surface(name, metalness, strength) {
-    const maps = await Promise.all(['', '-n', '-r'].map(s => loader.loadAsync('./models/world/' + name + s + '.webp')))
+async function loadWorldModels() {
+  const textures = new T.TextureLoader(), loader = new GLTFLoader()
+  async function surface(name, metalness, strength, folder = 'world') {
+    const maps = await Promise.all(['', '-n', '-r'].map(s => textures.loadAsync('./models/' + folder + '/' + name + s + '.webp')))
     for (const texture of maps) {
       texture.wrapS = texture.wrapT = T.RepeatWrapping
       texture.anisotropy = 8
     }
     const [map, normalMap, roughnessMap] = maps
     map.colorSpace = T.SRGBColorSpace
-    return new T.MeshStandardMaterial({
+    scenery.finishes[name] = new T.MeshStandardMaterial({
       metalness, roughness: 1, map, normalMap, roughnessMap,
       normalScale: new T.Vector2(strength, strength),
     })
   }
-  const [library, alloy, walnut, glaze, quarry] = await Promise.all([
-    new GLTFLoader().loadAsync('./models/world-kitchen.glb'),
+  const [kitchen, coast] = await Promise.all([
+    loader.loadAsync('./models/world-kitchen.glb'), loader.loadAsync('./models/world-coast.glb'),
     surface('alloy', .82, .74), surface('walnut', .02, .86),
     surface('glaze', .02, .76), surface('quarry', .03, .73),
+    surface('ashlar', .01, .79), surface('stucco', .02, .81),
+    surface('weathered', .01, .69), surface('basalt', .02, .81),
+    surface('linen', 0, .71), surface('dune', .03, .79), surface('rope', 0, .84, 'props'),
   ])
   const finishes = scenery.finishes
-  Object.assign(finishes, { alloy, walnut, glaze, quarry })
-  for (const model of library.scene.children) {
+  for (const model of [...kitchen.scene.children, ...coast.scene.children]) {
     const parts = []
     model.traverse(mesh => {
       if (!mesh.isMesh) return
       const name = mesh.material.name
       const material = finishes[name] ?? mesh.material
       material.color.setHex(0xffffff)
-      material.name = 'Kitchen / ' + name
+      material.name = 'Scenery / ' + name
       material.vertexColors = true
       if (name === 'bulb') {
         material.emissive.setHex(0xffba66)
         material.emissiveIntensity = 2.1
       }
+      if (['botanical', 'weathered', 'linen'].includes(name)) material.side = T.DoubleSide
       finishes[name] = material
-      parts.push({ shape: 'kitchen-' + model.name + '-' + name, finish: name, geometry: mesh.geometry })
+      parts.push({ shape: 'model-' + model.name + '-' + name, finish: name, geometry: mesh.geometry })
     })
     scenery.models.set(model.name, parts)
   }
+  finishes.sailcloth = finishes.linen.clone()
 }
 
-function installKitchen(stage) {
-  const { materials, shapes, put } = stage
+function installModels(stage) {
+  const { materials, shapes, put, clock } = stage
   Object.assign(materials, scenery.finishes)
   for (const parts of scenery.models.values()) {
     for (const part of parts) shapes[part.shape] = part.geometry
   }
-  materials.metalSheet = materials.alloy?.clone() ?? materials.iron
-  materials.metalSheet.vertexColors = false
-  materials.veneer = materials.walnut?.clone() ?? materials.wood
-  materials.veneer.vertexColors = false
+  function copy(key, fallback, useColors = false) {
+    const material = (materials[key] ?? fallback).clone()
+    material.vertexColors = useColors
+    return material
+  }
+  materials.metalSheet = copy('alloy', materials.iron)
+  materials.veneer = copy('walnut', materials.wood)
+  materials.plaster = copy('stucco', materials.plaster)
+  materials.wood = copy('weathered', materials.wood)
+  materials.seawall = copy('ashlar', materials.plaster)
+  materials.canvas = copy('linen', materials.paint)
+  materials.canvas.side = T.DoubleSide
+  materials.cloth = copy('canvas', materials.canvas, true)
+  materials.rope ??= materials.wood
   materials.glaze ??= materials.paint
   materials.quarry ??= materials.plaster
-  return (name, x, y, z, yaw = 0, size = 1, color = 0xffffff) => {
+  materials.sand = copy('dune', materials.plaster, true)
+  materials.sand.side = T.DoubleSide
+  materials.botanical = copy('botanical', materials.leaf, true)
+  materials.botanical.onBeforeCompile = shader => {
+    shader.uniforms.uClock = clock
+    shader.vertexShader = 'uniform float uClock;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+       float phase = uClock * 1.79 + instanceMatrix[3].z * .82 + position.x;
+       float sway = .008 + smoothstep(1.5, 7.5, position.y) * .047;
+       transformed.z += sway * sin(phase);
+       transformed.y += sway * cos(phase * 1.6);`,
+    )
+  }
+  stage.place = (name, x, y, z, yaw = 0, size = 1, color = 0xffffff, rx = 0, rz = 0) => {
+    const scale = Array.isArray(size) ? size : [size, size, size]
     for (const { shape, finish } of scenery.models.get(name) ?? []) {
-      put(shape, finish, color, x, y, z, size, size, size, 0, yaw)
+      const tint = finish === 'botanical' || ((name === 'sunbed' || name === 'sails') && finish !== 'sailcloth') ? 0xffffff : color
+      put(shape, finish, tint, x, y, z, ...scale, rx, yaw, rz)
     }
   }
 }
@@ -464,7 +480,7 @@ function restaurantShell(stage, count) {
 
 function restaurant(stage) {
   const { length, put, box, shadow, line, rng } = stage
-  const place = installKitchen(stage)
+  const { place } = stage
   kitchenGraphics(stage)
   const count = Math.ceil((length + 20) / 8)
   restaurantShell(stage, count)
@@ -618,24 +634,10 @@ function gulls({ group, length, animate, clock, rng }, count) {
   })
 }
 
-function stonePines({ rng, put, tube }, x, y, z, count) {
+function stonePines({ rng, place }, x, y, z, count) {
   for (let i = 0; i < count; i++) {
-    const h = 4 + 5 * rng()
-    const a = x + 3.2 * (rng() - .5), b = z + 3.4 * (rng() - .5)
-    tube('wood', 0x694031, a, y + h * .27, b, .16, h * .54)
-    put('stone', 'leaf', i % 2 ? 0x347656 : 0x225e4b, a, y + h * .58, b, .86, h * .54, .9, .05, i * .3, -.05)
-    put('berry', 'leaf', 0x609055, a, y + h * .87, b, .7, h * .32, .74, .08, i * .4)
-  }
-}
-
-function blossoms({ put, rng }, x, y, z, length, color) {
-  for (let i = 0; i < length * 2.3; i++) {
-    const p = z - length * .5 + rng() * length
-    const h = y + .25 * rng()
-    const radius = .25 + .25 * rng()
-    put('berry', 'leaf', i % 3 ? 0x479345 : 0x156944, x, h, p, .43, radius, radius * 1.3, .14, p * .17)
-    put('berry', 'leaf', color, x - Math.sign(x) * .29, h + .12, p, .29, .7 * radius, radius * .87, p, .45)
-    if (!(i % 3)) put('berry', 'leaf', 0x76a74b, x - Math.sign(x) * .33, h - .34, p + .04, .16, .43, .23, p * .04, .15)
+    const a = x + 3.19 * (rng() - .5), b = z + 3.49 * (rng() - .5)
+    place('cypress', a, y, b, i * 2.1, [.83, .88 + .44 * rng(), .93])
   }
 }
 
@@ -660,35 +662,12 @@ function shutters(stage, s, x, y, z, paint, balcony) {
   for (let j = -3; j < 4; j++) box('iron', ink, x - s * 1.84, y + .38, z + j * .46, .054, 1, .054)
   box('iron', ink, x - s * 1.84, y + .84, z, .13, .1, 3.8)
   box('wood', 0xc55835, x - s * 2, y + .39, z, .51, .43, 2.99)
-  blossoms(stage, x - s * 2.12, y + .63, z, 2.91, stage.rng() < .5 ? 0xff4368 : 0xce1e57)
+  stage.place('geraniums', x - s * 2.12, y + .63, z, -s * PI / 2)
 }
 
 
 function quay({ shapes, materials }) {
-  const stones = canvas(768, 192, (ctx, w, h) => {
-    const rng = randomSequence(64)
-    ctx.fillStyle = '#ac7855'
-    ctx.fillRect(0, 0, w, h)
-    for (let y = 0; y < 5; y++) for (let x = -1; x < 8; x++) {
-      const px = x * 96 + (y % 2) * 48, py = y * 39
-      ctx.fillStyle = '#ebc597'
-      ctx.fillRect(px + 1, py + 1, 93, 36)
-      ctx.fillStyle = ['#da9b6a', '#dfa978', '#d18b62', '#c78f62', '#e4ac7d'][Math.floor(5 * rng())]
-      ctx.fillRect(px + 1, py + 4, 93, 33)
-      for (let i = 0; i < 18; i++) {
-        ctx.fillStyle = '#83501c34'
-        ctx.fillRect(px + rng() * 89, py + 6 + rng() * 28, 1 + rng() * 6, 1.6)
-      }
-    }
-    const shadow = ctx.createLinearGradient(0, 0, 0, h)
-    shadow.addColorStop(0, '#572210b5')
-    shadow.addColorStop(.43, '#5f482808')
-    shadow.addColorStop(.74, '#1558558a')
-    shadow.addColorStop(.87, '#164443ed')
-    ctx.fillStyle = shadow
-    ctx.fillRect(0, 0, w, h)
-  })
-  materials.seawall = new T.MeshStandardMaterial({ map: stones, bumpMap: stones, bumpScale: .059, roughness: .84 })
+
   const medallion = canvas(384, 384, (ctx, w, h) => {
     ctx.fillStyle = '#034766'
     ctx.fillRect(0, 0, w, h)
@@ -746,11 +725,11 @@ function cafe(stage, s, z, id) {
   orb('gold', gold, sx, 4.66, p, .15, .15, .15)
 }
 
-function marketHouse(stage, s, z, id) {
+function marketHouse(stage, s, z, id, type) {
   const { put, box, rng, line } = stage
-  const colors = [0xffbb64, 0xff8163, 0x85d4ca, 0xebad89, 0xffe2a1, 0xf19355, 0xe79980, 0xffcb6e]
-  const trims = [0x278975, 0x166070, 0x376990, 0x28795e]
-  const front = 13.25 + rng() * 1.5, x = s * front
+  const colors = [0xe6b37c, 0xcc8568, 0xc8d9cf, 0xd3a083, 0xffe1b6, 0xb97849, 0xc99b80, 0xe8bb87]
+  const trims = [0x367062, 0x234d56, 0x3e536a, 0x395743]
+  const front = (type === 'courtyard' ? 18.71 : 13.25) + rng() * 1.5, x = s * front
   const floors = 1 + Math.floor(3.2 * rng())
   const h = 4.76 + floors * 3.85
   const color = colors[id % colors.length], trim = trims[id % trims.length]
@@ -775,49 +754,79 @@ function marketHouse(stage, s, z, id) {
     box('wood', trim, x - .3 * s, 2.46, p, .14, .15, 2.8)
     for (let j = 0; j < floors; j++) shutters(stage, s, x, 4.95 + j * 3.85, p, trim, (i + j + id) % 3 === 0)
   }
-  if (id % 6 === 1 || id % 6 === 4) return
-  const edge = s * 8.73
-  const fabric = [0xe13b38, 0x27899c, 0xfc9b23, 0x21835d][id % 4]
-  const canopyCenter = (x + edge) / 2
-  const awningLength = front - Math.abs(edge)
-  const slope = s * Math.atan2(1.18, awningLength)
+  if (type === 'fruit') marketCanopy(stage, s, x, z, id)
+}
+function marketCanopy(stage, s, x, z, id) {
+  const { put, line, box } = stage
+  const fabric = [0xa33e30, 0x1f5b65, 0xc68034, 0x315e4b][id % 4]
+  const edge = s * (8.55 + .61 * stage.rng())
+  const awningLength = Math.abs(x - edge)
+  const top = 3.04 + .38 * stage.rng()
+  const yaw = s > 0 ? 0 : PI
   for (let i = 0; i < 9; i++) {
-    const tint = i % 2 ? 0xffefc6 : fabric, p = z - 3.84 + .96 * i
-    box('paint', tint, canopyCenter, 3.88, p, Math.hypot(awningLength, 1.18) + .06, .112, .968, 0, 0, slope)
-    box('paint', tint, edge, 3.09, p, .108, .47, .966)
-    put('scallop', 'paint', tint, edge, 2.88, p, .48, .256, 1, 0, -s * PI / 2)
+    const tint = i % 2 ? 0xf9edda : fabric, p = z - 3.84 + .96 * i
+    put('canopy', 'cloth', tint, edge, top, p, awningLength, 4.31 - top, .961, 0, yaw)
+    put('valance', 'cloth', tint, edge, top, p, 1, .52, .963, 0, yaw)
   }
-  for (const end of sides) {
-    const p = z + end * 4.26
-    line('wood', 0x96431e, [edge, -.47, p], [edge, 3.28, p], .071)
-    line('wood', 0x874623, [edge, 2.16, p], [edge + s * 1.59, 3.59, p], .078)
+  for (const b of sides) {
+    const p = z + b * 4.26
+    line('iron', 0x4c4033, [edge, -.42, p], [edge, top, p], .054)
+    line('iron', 0x4c4033, [edge, top - 1.15, p], [edge + s * 1.59, top + .21, p], .043)
+    line('iron', 0x4c4033, [edge, top, p], [x, 4.25, p], .071)
   }
-  box('wood', 0x855036, edge, 2.99, z, .11, .095, 8.78)
+  box('wood', 0x956e3e, edge + s * .17, top - .09, z, .11, .095, 8.78)
 }
 
 function fruitStall(stage, s, z, id) {
-  const { box, put, rng, shadow } = stage
-  const x = s * 10.39
-  const fruit = [0xff9c1f, 0xe84823, 0x7dbd49, 0xffd245, 0x964797]
+  const { box, put, shadow, place } = stage
+  const x = s * 10.39, yaw = -s * PI / 2
+  const fruit = [0xe6781c, 0xc4411b, 0x8eac38, 0xf9bf2a, 0x993532]
   shadow(x, -.42, z, 4.4, 9.92)
-  box('wood', 0x713e26, x, .04, z, 2.26, .88, 7.85)
-  box('wood', 0xd18242, x, .54, z, 2.55, .14, 8.15)
+  box('wood', 0xa68962, x, .328, z, 2.57, .21, 8.15)
+  for (const b of sides) {
+    box('wood', 0xad8961, x + b * 1.05, .12, z, .16, .36, 7.92)
+    for (const q of [-3.72, 0, 3.72]) {
+      box('wood', 0xb98853, x + b * .98, -.03, z + q, .16, .79, .21)
+    }
+  }
   for (let j = -1; j <= 1; j++) {
-    const p = z + j * 2.63
-    const color = fruit[(id + j + 1) % 5]
-    for (const b of sides) {
-      box('wood', 0xd8944d, x + b * 1.08, .8, p, .11, .48, 2.49)
-      box('wood', 0xba7137, x, .8, p + b * 1.18, 2.23, .48, .11)
-      box('wood', 0xe3ad68, x - s * 1.08, .18, p + b * 1.14, .15, 1.76, .16)
-    }
-    for (let k = 0; k < 13; k++) {
-      const size = .24 + rng() * .104
-      const a = x + (k % 3 - 1) * .62, q = p - .81 + Math.floor(k / 3) * .55
-      const top = k === 12
-      put('berry', 'wax', color, top ? x : a, .93 + rng() * .13 + (top ? .4 : 0), top ? p : q, size, size, size, q, z)
-    }
-    box('paint', ivory, x - s * 1.21, .8, p, .04, .39, .76)
-    box('paint', ink, x - s * 1.24, .82, p, .02, .08, .39)
+    const p = z + j * 2.63, k = (id + j + 1) % 5
+    const tilt = (j * .01 + .03) * Math.sin(id)
+    place('fruitcrate', x, .41, p, yaw + tilt)
+    place(k === 3 ? 'lemon' : 'citrus', x, .41, p, yaw + tilt, 1, fruit[k])
+    box('wood', 0xad9c77, x - s * 1.23, .933, p, .113, .546, .952)
+    put('plane', 'price', 0xffffff, x - s * 1.293, .929, p, .854, .464, 1, 0, yaw)
+  }
+  if (id % 2) {
+    place('fishbox', s * 12.14, -.41, z + 4.69, yaw + .22, .75)
+    place('fishbox', s * 12.14, .56, z + 4.69, yaw - .11, .75)
+  }
+}
+
+function quayWall(stage, s, z, dock) {
+  const { box, tube, put, line, place } = stage
+  const edge = dock ? 12.7 : 8.19
+  const w = 20.5 - edge
+  box('seawall', 0xffffff, s * (edge + w / 2), -2.31, z, w, 3.3, 12)
+  box('quarry', 0xfbe9c7, s * (edge + w / 2), -.55, z, w, .26, 12)
+  for (let j = -2; j <= 2; j++) {
+    const tint = j % 2 ? 0xffdfa8 : 0xe7c79d
+    box('plaster', tint, s * edge, -.633, z + j * 2.4, .471, .43, 2.334)
+  }
+  const post = 8.22 * s, p = z - 5.41
+  tube('wood', 0x775637, post, -1.56, p, .247, 5.08)
+  for (const h of [.86, -.36, -2.89]) tube('iron', 0x4c4035, post, h, p, .269, .14)
+  for (let j = 0; j < 4; j++) tube('wood', 0xddc9a4, post, .29 + .096 * j, p, .304, .086)
+  if (!dock) return
+  place('dory', s * 10.43, -3.31, z, s * .022, .994)
+  line('wood', 0xc9b898, [s * 10.43, -1.74, z + 4.15], [post, .41, z + 6.59], .038)
+  line('wood', 0xc9b898, [s * 10.41, -1.91, z - 3.96], [post, .44, p], .038)
+  for (const b of sides) {
+    line('iron', ink, [s * 12.43, .47, z + b * .56], [s * 12.43, -3.48, z + b * .56], .056)
+    line('iron', ink, [s * 12.43, .47, z + b * .56], [s * 12.96, -.41, z + b * .56], .056)
+  }
+  for (let j = 0; j < 6; j++) {
+    line('iron', 0x52443b, [s * 12.43, -.78 - .51 * j, z - .56], [s * 12.43, -.78 - .51 * j, z + .56], .052)
   }
 }
 
@@ -865,7 +874,7 @@ function marketBridge(stage, z) {
 }
 
 function market(stage) {
-  const { length, box, put, tube, shapes } = stage
+  const { length, shapes, place, shadow, materials } = stage
   quay(stage)
   const arch = new T.Shape()
   arch.moveTo(-.5, 0)
@@ -874,51 +883,63 @@ function market(stage) {
   arch.lineTo(.5, 0)
   arch.closePath()
   shapes.arch = new T.ShapeGeometry(arch, 12)
-  const scallop = new T.Shape()
-  scallop.absarc(0, 0, 1, PI, TAU, false)
-  shapes.scallop = new T.ShapeGeometry(scallop, 5)
+  shapes.canopy = patch(7, 5, (u, v) => {
+    const dip = Math.sin(PI * u) * (.18 + .04 * Math.sin(TAU * v))
+    return [u, u - dip, v - .5, .79 + .17 * Math.cos(PI * v)]
+  })
+  shapes.valance = patch(3, 9, (u, v) => {
+    return [-.049 * u * Math.sin(TAU * v), -u * (.74 + .24 * Math.sin(PI * v)), v - .5, .81 + .14 * Math.cos(PI * v)]
+  })
+  const chalk = canvas(192, 104, (ctx, w, h) => {
+    ctx.fillStyle = '#20332f'
+    ctx.fillRect(0, 0, w, h)
+    ctx.fillStyle = '#eadfca'
+    ctx.font = 'italic bold 62px Georgia, serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('2,50', 96, 76)
+  })
+  materials.price = new T.MeshStandardMaterial({ map: chalk, roughness: .94 })
+  const rows = [
+    ['garden', 'cafe', 'fruit', 'dock', 'courtyard', 'fruit', 'fruit', 'dock', 'courtyard', 'cafe', 'fruit', 'garden'],
+    ['dock', 'fruit', 'garden', 'fruit', 'dock', 'cafe', 'garden', 'fruit', 'dock', 'fruit', 'courtyard', 'garden'],
+  ]
   const bays = Math.ceil((length + 28) / 12)
   for (let i = 0; i < bays; i++) {
     const z = 8 - i * 12
     for (const s of sides) {
       const id = i + (s === 1 ? 2 : 0)
-      box('seawall', 0xffffff, s * 14.14, -2.32, z, 11.5, 3.31, 12)
-      box('plaster', 0xf3c48d, s * 14.14, -.55, z, 11.89, .26, 12)
-      for (let j = -2; j <= 2; j++) {
-        box('plaster', j % 2 ? 0xdfae79 : 0xd7a478, s * 8.43, -1.04, z + j * 2.4, .42, .69, 2.34)
-      }
-      const post = 8.46 * s
-      tube('wood', 0x815337, post, -1.61, z - 5.41, .29, 5.16)
-      tube('iron', 0x444046, post, .88, z - 5.41, .32, .24)
-      tube('wood', ivory, post, .36, z - 5.41, .308, .28)
-      marketHouse(stage, s, z, id)
-      if (id % 6 === 1) cafe(stage, s, z, id)
-      else if (id % 6 !== 4) fruitStall(stage, s, z, id)
-      else {
-        for (const end of sides) {
-          const x = s * 10.33, p = z + end * 2.18
-          stage.shadow(x, -.42, p, 3.32, 3.59)
-          put('taper', 'plaster', 0xd77443, x, .29, p, .97, 1.42, .97, PI)
-          tube('plaster', 0xee9454, x, 1.02, p, 1.02, .24)
-          blossoms(stage, x, 1.38, p, 1.44, id % 2 ? 0xffc841 : 0xf74770)
-          if (end < 0) stonePines(stage, s * 11.95, -.42, p - 1.79, 2)
+      const row = rows[s === 1 ? 1 : 0]
+      const type = row[i % row.length]
+      quayWall(stage, s, z, type === 'dock')
+      marketHouse(stage, s, z, id, type)
+      if (type === 'cafe') cafe(stage, s, z, id)
+      if (type === 'fruit') fruitStall(stage, s, z, id)
+      if (type === 'garden') {
+        for (const b of sides) {
+          const x = s * (10.03 + .31 * b), p = z + b * 2.05
+          shadow(x, -.42, p, 3.32, 3.59)
+          place('planter', x, -.42, p, id)
+          if (b < 0) place('olive', x, .91, p, id)
+          else place('geraniums', x, 1.166, p, -s * PI / 2, [.68, .91, 1.67])
         }
+      } else if (type === 'courtyard') {
+        stonePines(stage, s * 15.38, -.43, z, 4)
+        cafe(stage, s, z, id)
       }
     }
-    if (!(i % 2)) bunting(stage, [-12.22, 12.11, z - 4.31], [12.22, 13.09, z - 8.95], 1.73, 17)
+    if (i % 3 === 0) bunting(stage, [-12.22, 12.11, z - 4.31], [12.22, 13.09, z - 8.95], 1.73, 17)
   }
   marketBridge(stage, -length - 18)
   horizon(stage)
   gulls(stage, 14)
 }
 
-function horizon({ length, rng, put }) {
-  for (let i = -7; i <= 7; i++) {
-    const h = 3.8 + 4.8 * rng()
-    put('stone', 'plaster', i % 2 ? 0x70a18c : 0x529883, i * 13, -4.71, -length - 58 - 19 * rng(), 18, h, 21, 0, i, .25)
+function horizon({ length, rng, place }) {
+  for (let i = -5; i <= 5; i++) {
+    const h = 7.8 + 8.8 * rng()
+    place('headland', i * 18, -4.71, -length - 58 - 19 * rng(), i, [18, h, 21], i % 2 ? 0x82a48c : 0x598875)
   }
 }
-
 
 // Bilinear parameter grids for curved hulls, billowing sailcloth, sand and leaves.
 function patch(columns, rows, at) {
@@ -943,133 +964,56 @@ function patch(columns, rows, at) {
 }
 
 function seaShapes({ shapes, materials, clock }) {
-  const finish = roughness => new T.MeshStandardMaterial({ side: T.DoubleSide, roughness, vertexColors: true })
-  materials.foliage = finish(.74)
-  materials.sand = finish(.98)
-  const grain = materials.plaster.map
-  materials.sand.map = materials.sand.bumpMap = grain
-  materials.sand.bumpScale = .08
-  shapes.hull = patch(26, 4, (u, v) => {
-    const a = u * TAU, c = Math.cos(a), radius = .25 + .75 * Math.pow(v, .39)
-    return [Math.sin(a) * radius * (1 - .43 * c), v * (1 + .12 * c * c), c * radius, .6 + v * .4]
+  const shore = t => 1 + .045 * Math.sin(3 * t) + .021 * Math.cos(5 * t) + .018 * Math.cos(9 * t - .62)
+  shapes.sandbar = patch(54, 21, (u, v) => {
+    const t = u * TAU, r = v * shore(t)
+    const dry = 1 - .42 * T.MathUtils.smoothstep(v, .842, .976)
+    const dune = 1 - Math.pow(v, 4) + .12 * Math.sin(3 * t + .41) * Math.sin(PI * v) * v
+    return [r * Math.cos(t), dune, r * Math.sin(t), dry, dry, dry]
   })
-  shapes.sail = patch(8, 15, (u, v, i, j) => {
-    const c = j >= 10 && j < 13 ? 1 : .88
-    return [.21 * Math.sin(PI * u) * (1 - v) + .11 * Math.sin(PI * v), v + .06 * u * (1 - v), (1 - v * .983) * u, c]
+  const { uv, position } = shapes.sandbar.attributes
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, 1.4 * position.getX(i), 2.17 * position.getZ(i))
+  shapes.surf = patch(54, 4, (u, v) => {
+    const t = u * TAU, r = (v * .163 + .941) * shore(t)
+    return [r * Math.cos(t), 0, r * Math.sin(t)]
   })
-  shapes.sandbar = patch(36, 11, (u, v) => {
-    const t = u * TAU, r = v * (1 + .036 * Math.sin(3 * t) + .024 * Math.cos(5 * t))
-    const dry = v > .84 ? .64 : 1
-    return [r * Math.cos(t), 1 - Math.pow(v, 4), r * Math.sin(t), dry, dry * .92, dry * .81]
+  materials.surf = new T.MeshBasicMaterial({
+    transparent: true, opacity: .78, depthWrite: false, side: T.DoubleSide,
+    map: canvas(768, 128, (ctx, w, h) => {
+      const rng = randomSequence(34214)
+      const image = ctx.createImageData(w, h)
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+        const a = i / w * TAU, t = 1 - j / h
+        const wave = Math.sin(21 * a) * .065 + Math.sin(43 * a + .7) * .047 + Math.cos(31 * a) * .052
+        const foam = (t - .34 - wave - rng() * .09)
+        const crest = Math.exp(-foam * foam * 235)
+        const edge = 1 - T.MathUtils.smoothstep(t, .15, .96)
+        const k = (j * w + i) * 4
+        image.data[k] = image.data[k + 1] = image.data[k + 2] = 255
+        image.data[k + 3] = 255 * (crest * .65 + edge * rng() ** 2 * .71)
+      }
+      ctx.putImageData(image, 0, 0)
+    }),
   })
-  shapes.frond = patch(2, 16, (u, v, i, j) => {
-    const cut = j % 4 === 0 ? .29 : 1
-    const width = Math.pow(Math.sin(v * PI), .64) * .154
-    const shade = .53 + .41 * v + (.05 * (j % 2))
-    return [v + Math.abs(u - .5) * width, .36 * Math.sin(v * PI) - .26 * v - Math.abs(u - .5) * width * 1.1,
-      (u * 2 - 1) * width * (i === 0 || i === 2 ? cut : 1), shade, shade, shade * .75]
-  })
-  materials.foliage.onBeforeCompile = shader => {
+  materials.surf.onBeforeCompile = shader => {
     shader.uniforms.uClock = clock
     shader.vertexShader = 'uniform float uClock;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
-       transformed.y += position.x * position.x * .047 * sin(2.3 * uClock + instanceMatrix[0].x + instanceMatrix[3].z * .3);`,
+       transformed.xz *= 1.0 + .016 * sin(2.6 * uClock + position.z * 8.0 + instanceMatrix[3].z * .33);`,
     )
   }
 }
 
-function yacht({ put, line }, x, z, yaw, scale, tint) {
-  const pos = (u, h, v) => [
-    x + (u * Math.cos(yaw) + v * Math.sin(yaw)) * scale,
-    -3.48 + h * scale,
-    z + (v * Math.cos(yaw) - u * Math.sin(yaw)) * scale,
-  ]
-  const part = (shape, finish, color, u, h, v, w, height, depth, flip = 0) =>
-    put(shape, finish, color, ...pos(u, h, v), scale * w, scale * height, scale * depth, 0, yaw + flip)
-  part('hull', 'deck', tint, 0, -.72, 0, 1.44, 1.62, 4.1)
-  part('hull', 'deck', ivory, 0, -.31, 0, 1.48, 1.64, 4.18)
-  part('hull', 'deck', 0xbd6636, 0, 1.1, 0, 1.49, .29, 4.2)
-  part('ball', 'wood', 0xcd8553, 0, 1.32, -.42, 1.49, .23, 3.59)
-  part('cube', 'paint', ivory, 0, 1.73, -.95, 2.01, .86, 2.52)
-  part('cube', 'glass', ink, 0, 1.95, -.95, 2.07, .37, 2.56)
-  part('cube', 'paint', ivory, 0, 2.19, -.95, 2.19, .17, 2.81)
-  part('column', 'iron', 0x40404a, 0, 5.63, .61, .079, 8.63, .079)
-  part('column', 'gold', gold, 0, 9.93, .61, .125, .27, .125)
-  part('pennant', 'textile', tint, 0, 9.78, -.1, 1.35, .71, 1, PI / 2)
-  part('sail', 'deck', tint, 0, 2.84, .58, 2.96, 6.29, 3.86, PI)
-  part('sail', 'deck', ivory, 0, 2.09, .78, 2.53, 6.63, 3.11)
-  for (const sign of sides) {
-    line('iron', ink, pos(0, 9.53, .61), pos(0, 1.45, sign * 3.99), .022 * scale)
-    line('iron', ink, pos(0, 8.77, .61), pos(sign * 1.44, 1.43, -.58), .021 * scale)
-    for (let j = 0; j < 3; j++) {
-      const p = -2 + 1.02 * j
-      const bx = sign * (1.44 + (j === 1 ? .17 : 0))
-      part('ball', 'paint', j === 1 ? tint : ivory, bx, .87, p, .193, .52, .193)
-      line('iron', ink, pos(bx, 1.28, p), pos(bx * .7, 1.54, p), .018 * scale)
-    }
-  }
-  line('iron', ink, pos(0, 2.84, .6), pos(0, 3.08, -3.36), .051 * scale)
-}
-
-function palm({ line, put, rng }, x, y, z, h, drift) {
-  const cap = x + drift
-  for (let j = 0; j < 8; j++) {
-    const point = u => [x + drift * (1 - Math.cos(u * PI * .5)), y + h * u, z + Math.sin(u * PI) * .51]
-    const a = point(j / 8), b = point((j + 1) / 8)
-    const w = .39 - .021 * j
-    line('wood', j % 2 ? 0x99532f : 0x87472e, a, b, w, 'taper')
-    line('wood', 0xb67a4a, a, point(j / 8 + .014), w * 1.04)
-  }
-  for (let j = 0; j < 11; j++) {
-    const length = 3.1 + 1.31 * rng()
-    const color = [0x48a35f, 0x177560, 0x65af52, 0x3e9759][j % 4]
-    put('frond', 'foliage', color, cap, y + h, z, length, length, length, 0, j * TAU / 11, (j % 3 - .91) * .35)
-  }
-  for (let j = 0; j < 3; j++) put('stone', 'wood', 0x78462c, cap + Math.cos(j * 2.09) * .41, y + h - .44, z + Math.sin(j * 2.09) * .41, .32, .41, .32)
-}
-
-function parasol({ put, tube, shadow }, x, y, z, tint) {
+function parasol({ put, tube, shadow, line }, x, y, z, tint) {
   shadow(x, y, z, 4.54, 4.32)
-  tube('wood', 0x8c4625, x, y + 1.86, z, .076, 3.82)
-  tube('gold', gold, x, y + 3.84, z, .14, .21)
-  for (let j = 0; j < 8; j++) put('umbrella', 'deck', j % 2 ? ivory : tint, x, y + 2.78, z, 2.47, 1.04, 2.47, 0, j * PI / 4)
-}
-
-function lounger({ box, line }, x, y, z, color) {
-  for (const s of sides) {
-    const p = z + .66 * s
-    line('wood', 0xab653d, [x - 1.31, y, p], [x + .82, y + .86, p], .071)
-    line('wood', 0xab653d, [x - .78, y + .96, p], [x + 1.32, y, p], .071)
-    line('wood', ivory, [x - 1.86, y + 1.73, p], [x - .39, y + .58, p], .071)
+  tube('wood', 0xbf8e58, x, y + 1.86, z, .067, 3.82)
+  tube('gold', 0xb28349, x, y + 3.84, z, .119, .21)
+  for (let j = 0; j < 8; j++) {
+    const a = j * PI / 4
+    put('umbrella', 'cloth', j % 2 ? ivory : tint, x, y + 2.78, z, 2.47, 1.04, 2.47, 0, a)
+    line('wood', 0xb79067, [x, y + 3.71, z], [x + Math.cos(a) * 2.42, y + 2.73, z + Math.sin(a) * 2.42], .026)
   }
-  for (let i = -2; i <= 2; i++) {
-    box('paint', i % 2 ? ivory : color, x + .33, y + .65, z + .26 * i, 1.84, .09, .26)
-    box('paint', i % 2 ? ivory : color, x - 1.17, y + 1.16, z + .26 * i, 1.75, .09, .26, 0, 0, -.68)
-  }
-}
-
-function lifeguardHut({ line, box, put }, x, y, z) {
-  for (const a of sides) for (const b of sides) {
-    const u = x + a * 2.35, p = z + b * 2.35
-    line('wood', 0x80462d, [u, y - .51, p], [u, y + 3.31, p], .22)
-    line('wood', 0x98562f, [u, y, p], [u, y + 2.57, z - b * 2.35], .096)
-  }
-  const h = y + 3.07
-  box('wood', ivory, x, h, z, 6.52, .33, 6.78)
-  box('wood', 0xe1442f, x - .48, h + 1.12, z, 4.72, 2.06, 4.58)
-  box('glass', 0x274a61, x - .48, h + 2.56, z, 4.43, 1.58, 4.26)
-  for (const sign of sides) {
-    box('wood', ivory, x + 1.81, h + 2.56, z + sign * 2.12, .19, 1.71, .19)
-    box('wood', 0xed4536, x - .48, h + 3.76, z + sign * 1.46, 5.59, .21, 3.19, .29 * sign)
-    box('wood', ivory, x + 2.29, h + 3.73, z + sign * 1.46, .13, .31, 3.2, .29 * sign)
-    const p = z + sign * .92
-    line('wood', ivory, [x + 4.54, y - .25, p], [x + 2.9, h + .47, p], .088)
-  }
-  box('paint', ivory, x + 1.92, h + 1.08, z, .13, 1.18, .4)
-  box('paint', ivory, x + 1.92, h + 1.08, z, .13, .4, 1.18)
-  put('tube', 'wax', 0xf65229, x + 2.01, h + 1.12, z + 1.38, .53, .53, .53, 0, PI / 2)
-  for (let j = 0; j < 7; j++) box('wood', 0xc27b4c, x + 4.23 - j * .18, y + .29 + j * .4, z, .44, .16, 1.98)
 }
 
 function lighthouse(stage, x, z) {
@@ -1077,9 +1021,9 @@ function lighthouse(stage, x, z) {
   for (let j = 0; j < 24; j++) {
     const phi = j * TAU / 24
     const h = 1.6 + 2.1 * rng()
-    put('stone', 'plaster', j % 2 ? 0x6d5261 : 0x634966, x + 5.86 * Math.cos(phi), -2.49, z + 5.81 * Math.sin(phi), 2.35, h, 2.77, phi, h, 0)
+    stage.place('boulder', x + 5.86 * Math.cos(phi), -2.49, z + 5.81 * Math.sin(phi), phi, [2.35, h, 2.77], j % 2 ? 0x957869 : 0x755f54, .41, .16)
   }
-  put('stone', 'plaster', 0x84635c, x, -2.76, z, 6.45, 4.17, 6.47)
+  stage.place('boulder', x, -2.76, z, 0, [6.45, 5.17, 6.47], 0xb49b82)
   for (let j = 0; j < 5; j++) {
     const r = 2.77 - j * .21
     shapes['tower' + j] = new T.CylinderGeometry(r - .21, r, 2.38, 27)
@@ -1117,52 +1061,105 @@ function lighthouse(stage, x, z) {
   })
 }
 
-function marina(stage) {
-  const { rng, put, box, tube, length, rig } = stage
-  seaShapes(stage)
+function dunes(stage) {
+  const { rng, place, put } = stage
   for (let i = 0; i < 5; i++) {
-    const z = 5 - i * 22.5, x = -18.7 + .48 * Math.sin(i)
-    put('sandbar', 'sand', 0xffd797, x, -3.84, z, 9.24, 3.1, 15.72)
+    const z = 5 - i * 22.5, x = -18.7 + .52 * Math.sin(i * 4)
+    const span = 9.43 + .59 * Math.cos(i * 4)
+    put('sandbar', 'sand', 0xfff2df, x, -3.84, z, span, 3.1, 15.72)
+    put('surf', 'surf', 0xf3faf2, x, -3.448, z, span, 1, 15.72)
     for (const s of sides) {
-      palm(stage, x + .69, -1, z + 7.68 * s, 6.23 + 3.32 * rng(), 1.88 + 1.97 * rng())
-      palm(stage, x - 4.19, -1, z + 3.73 * s, 7.27 + 3.08 * rng(), -1.94)
-      for (let j = 0; j < 5; j++) {
-        put('stone', 'plaster', j % 2 ? 0x805f62 : 0x956e63, -11.63 + rng(), -3.21, z + (6.26 + 5.08 * rng()) * s, 1.52, 1.71 * rng(), 1.57, z, i, 0)
+      place('palm', x + rng(), -1.16, z + s * (5.1 + rng() * 2.61), rng() * .7 + s, .88 + rng() * .41)
+      if (i !== 3) place('palm', x - 3.49 - rng(), -1, z + s * 3.74, PI + .94 * rng(), .73 + rng() * .54)
+      for (let j = 0; j < 9; j++) {
+        const r = .45 + .82 * rng()
+        const dx = 1.12 + 5.35 * rng(), dz = 3.84 + 3.46 * rng()
+        const h = -.73 - 3.1 * (Math.hypot(dx / span, dz / 15.72) ** 4)
+        place('beachgrass', x + dx, h, z + dz * s, j, r)
+      }
+      for (let j = 0; j < 12; j++) {
+        const r = .33 + 1.37 * rng(), a = -11.15 + 2.13 * (rng() - .5)
+        place(j % 3 ? 'rubble' : 'boulder', a, -3.38, z + (6.17 + 5.69 * rng()) * s, rng() * TAU,
+          [r, r * (1.14 + .76 * rng()), r * 1.46], j % 2 ? 0xb9aca4 : 0xdfccb0, .16 * s, .17 * s)
       }
     }
-    if (i === 2) lifeguardHut(stage, x + 3.13, -.99, z)
-    else {
-      parasol(stage, x + 3.14, -.84, z + .43, colors[i % 4])
-      for (const s of sides) lounger(stage, x + 4.27, -.96, z + s * 1.59, colors[i % 4])
+    if (i === 2) {
+      place('lifeguard', x + 3.13, -1.074, z, PI / 2)
+      put('tube', 'wax', 0xb04222, x + 5.94, 2.89, z + 1.65, .456, .456, .456, 0, PI / 2)
+    } else if (i === 3) {
+      place('dory', x + 4.82, -.85, z, -.37, .87, 0xffebdb, .06, .12)
+      place('fishbox', x + 1.77, -.75, z + .66, .42, .84)
+    } else {
+      const tint = [0x844e40, 0x305c65, 0x9a6d42, 0xc67753, 0x515d56][i]
+      parasol(stage, x + 3.12, -.835, z + .41, tint)
+      for (const s of sides) {
+        place('sunbed', x + 4.49, -.981, z + 1.684 * s, PI / 2 + s * .094, .96, tint)
+      }
     }
   }
+}
+
+function boardwalk(stage) {
+  const { box, tube, place, put, line } = stage
   for (let i = 0; i < 8; i++) {
     const z = 5 - i * 12.3
-    box('wood', 0x592e25, 17.24, -1.46, z, 4.02, .51, 12.3)
-    for (let j = 0; j < 13; j++) box('wood', j % 2 ? 0xc37744 : 0xa84f2d, 17.24, -1.11, z + (j - 6) * .947, 4.43, .21, .924)
+    box('wood', 0x5c4333, 17.24, -1.46, z, 4.02, .51, 12.3)
+    for (let j = 0; j < 13; j++) {
+      box('wood', j % 2 ? 0xd5a26e : 0xbd8a5a, 17.24, -1.11, z + (j - 6) * .947, 4.43, .21, .924)
+    }
     for (const s of sides) {
       const u = 17.19 + s * 1.92
-      tube('wood', 0x673d2d, u, -1.72, z, .32, 5.06)
-      tube('paint', ivory, u, .74, z, .34, .27)
-      wire(stage, [u, .38, z], [u, .38, z - 12.3], 1.06, 8, () => {})
+      tube('wood', 0x845d46, u, -1.72, z, .299, 5.06)
+      tube('iron', 0x544740, u, .74, z, .32, .19)
+      for (let k = 0; k < 3; k++) {
+        put('coil', 'rope', 0xe1bc90, u, .237 + k * .117, z, .339, .339, .339, PI / 2)
+      }
+      if (i < 7) {
+        const pt = k => [u, .38 - 1.01 * Math.sin(PI * k / 8), z - 12.3 * k / 8]
+        for (let k = 0; k < 8; k++) line('rope', 0xdfbc99, pt(k), pt(k + 1), .046, 'hawser')
+      }
     }
-    if (!(i % 2)) put('tube', 'wax', vermilion, 14.72, -.41, z, .73, .73, .73, 0, PI / 2)
+    if (i === 2 || i === 5) put('tube', 'wax', 0xbb512e, 14.85, -.41, z, .65, .65, .65, 0, PI / 2)
+    if (i === 1 || i === 4 || i === 7) {
+      place('fishbox', 17.09, -.998, z - .4, .18, 1.12)
+      place('fishbox', 17.61, -.998, z + 2.14, -.27, .96)
+      place('fishbox', 17.09, .446, z - .4, -.097, 1.06)
+    }
   }
+}
+
+function marina(stage) {
+  const { rng, place, length, rig } = stage
+  seaShapes(stage)
+  dunes(stage)
+  boardwalk(stage)
   for (const side of sides) {
-    for (let j = 0; j < 13; j++) {
-      const h = 5.14 + 7.24 * rng()
-      put('stone', 'plaster', j % 2 ? 0x86667b : 0x946b75, side * (45 + 13 * rng()), -4.1, 14 - j * 13.43, 14.9, h, 14.58, .24, j)
+    for (let j = 0; j < 8; j++) {
+      const h = 9.14 + 21.24 * rng()
+      place('headland', side * (54 + 17 * rng()), -4.57, 14 - j * 21.39, j,
+        [18.9, h, 23.73], j % 2 ? 0xab9389 : 0x9f8872, .05, .11 * Math.sin(j))
     }
   }
   for (let j = 0; j < 10; j++) {
-    put('stone', 'plaster', j % 2 ? 0xa57479 : 0x875f7a, 21.43 + 2.69 * j, -3.89, -length + 11.18, 3.58, 2.14 + 1.91 * rng(), 4.98, j, .31)
+    place('boulder', 21.43 + 2.69 * j, -3.89, -length + 11.18, j, [3.58, 2.14 + 1.91 * rng(), 4.98], 0xb9a085, .13, .26)
   }
   lighthouse(stage, -16.6, -length - 17.21)
   rig(0, 0, 0, () => {
-    for (let i = 0; i < 8; i++) yacht(stage, 11.69 + rng() * .44, .82 - i * 12.24, .37 * Math.sin(i * 3.46 + 1), .92 + .21 * rng(), colors[i % 4])
-    yacht(stage, 20.14, -length - 15.78, 1.06, 1.59, 0xff7138)
-    yacht(stage, -7.82, -length - 34.67, -1.45, .86, 0xe8c360)
-    for (let i = 0; i < 5; i++) yacht(stage, 26.18 + rng() * 6.98, -i * 20.74, 1.02 + rng() * .74, .83 + .53 * rng(), colors[3 - i % 4])
+    const sailboat = (x, z, yaw, size, color) => {
+      place('sloop', x, -3.51, z, yaw, size)
+      if (color) place('sails', x, -3.51, z, yaw, size, color)
+    }
+    sailboat(11.82, -1.32, .19, .986, 0x395965)
+    place('dory', 11.93, -3.45, -13.14, -.23, 1.07)
+    sailboat(11.73, -27.72, -.092, .91)
+    sailboat(11.49, -41.03, .289, 1.03, 0xb25d35)
+    place('dory', 11.84, -3.47, -53.86, .18, .94)
+    sailboat(11.83, -76.63, -.153, 1.121)
+    sailboat(20.14, -length - 15.78, 1.06, 1.34, 0x9a4b3a)
+    sailboat(-7.82, -length - 34.67, -1.45, .86, 0xce904f)
+    for (let i = 0; i < 4; i++) {
+      sailboat(27.18 + rng() * 6.98, -i * 25.74 - 8.84, 1.02 + rng() * .74, .83 + .53 * rng(), i % 2 ? 0x3d6475 : 0xb98042)
+    }
   }, (pivot, t) => {
     pivot.position.y = .126 * Math.sin(t * 1.81)
     pivot.rotation.z = .0062 * Math.cos(t * 1.9)
@@ -1172,6 +1169,7 @@ function marina(stage) {
 
 export function buildWorld(group, chapter, length) {
   const stage = makeStage(group, chapter, length)
+  installModels(stage)
   if (chapter === 0) restaurant(stage)
   if (chapter === 1) market(stage)
   if (chapter === 2) marina(stage)
