@@ -1,28 +1,37 @@
 // Standard Gamepad layout. Sample once per animation frame so button edges
 // can't fire more than once when the simulation catches up with the GPU.
 const neutral = Object.freeze({ x: 0, y: 0 })
+const A = 1,
+  B = 2,
+  Y = 4,
+  START = 8
 const haptics = {
   // Duration in milliseconds, low-frequency motor, high-frequency motor.
-  land: [36, .12, .21],
-  tail: [55, .07, .4],
-  hit: [135, .7, .52],
-  token: [72, .08, .48],
-  save: [94, .25, .36],
-  win: [240, .64, .72],
+  land: [36, 0.12, 0.21],
+  tail: [55, 0.07, 0.4],
+  hit: [135, 0.7, 0.52],
+  token: [72, 0.08, 0.48],
+  save: [94, 0.25, 0.36],
+  win: [240, 0.64, 0.72],
 }
 
 function sample(pad) {
-  const button = (i) => pad.buttons?.[i]?.pressed || pad.buttons?.[i]?.value > .5 ? 1 : 0
-  const buttons = button(0) | button(1) << 1 | button(3) << 2 | button(9) << 3
-  const left = button(14), right = button(15), up = button(12), down = button(13)
-  let x = right - left, y = up - down
+  const button = (i) => (pad.buttons?.[i]?.pressed || pad.buttons?.[i]?.value > 0.5 ? 1 : 0)
+  const buttons = (button(0) * A) | (button(1) * B) | (button(3) * Y) | (button(9) * START)
+  const left = button(14),
+    right = button(15),
+    up = button(12),
+    down = button(13)
+  let x = right - left,
+    y = up - down
   if (!(left || right || up || down)) {
-    const a = pad.axes?.[0], b = pad.axes?.[1]
+    const a = pad.axes?.[0],
+      b = pad.axes?.[1]
     const length = Math.hypot(a, b)
     // Radial dead zone, gentle response for fine aim, full input at 96%.
-    if (Number.isFinite(length) && length > .20) {
-      const t = Math.min(1, (length - .20) / .76)
-      const scale = t * (.7 + .3 * t) / length
+    if (Number.isFinite(length) && length > 0.2) {
+      const t = Math.min(1, (length - 0.2) / 0.76)
+      const scale = (t * (0.7 + 0.3 * t)) / length
       x = a * scale || 0
       y = -b * scale || 0
     }
@@ -33,11 +42,11 @@ function sample(pad) {
 // Keep the current direction through small movements near the threshold
 // and only move one item for a diagonal input. Menus use screen coordinates.
 function direction(x, y, previous) {
-  if (previous && (Math.abs(previous) === 1 ? x : y) * Math.sign(previous) > .26) {
+  if (previous && (Math.abs(previous) === 1 ? x : y) * Math.sign(previous) > 0.26) {
     const primary = Math.abs(previous) === 1 ? Math.abs(x) : Math.abs(y)
-    if (primary + .13 >= Math.max(Math.abs(x), Math.abs(y))) return previous
+    if (primary + 0.13 >= Math.max(Math.abs(x), Math.abs(y))) return previous
   }
-  if (Math.max(Math.abs(x), Math.abs(y)) < .49) return 0
+  if (Math.max(Math.abs(x), Math.abs(y)) < 0.49) return 0
   return Math.abs(y) >= Math.abs(x) ? Math.sign(y) * 2 : Math.sign(x)
 }
 
@@ -58,9 +67,17 @@ const platform = {
  */
 export function makeController(handlers = {}, options = {}) {
   const { read, focused, now } = { ...platform, ...options }
-  let active, pressed = 0, confirming = false, moving = false
-  let playing, center = false, menu = 0, next = 0, reset = false
-  let strength = 0, until = 0
+  let active,
+    pressed = 0,
+    confirming = false,
+    moving = false
+  let playing,
+    center = false,
+    menu = 0,
+    next = 0,
+    reset = false
+  let strength = 0,
+    until = 0
 
   function disconnect() {
     if (!active) return neutral
@@ -120,17 +137,17 @@ export function makeController(handlers = {}, options = {}) {
     if (down || (held && !moving && !center)) handlers.activity?.()
     moving = held
     // A pause or retry always wins over simultaneous jump input.
-    if (down & 10 || (play && down & 4)) {
+    if (down & (B | START) || (play && down & Y)) {
       confirming = false
-      if (down & 2) handlers.back?.()
-      else if (down & 8) handlers.start?.()
+      if (down & B) handlers.back?.()
+      else if (down & START) handlers.start?.()
       else handlers.retry?.()
       return neutral
     }
-    if (down & 1) {
+    if (down & A) {
       confirming = true
       handlers.confirm?.(true)
-    } else if (confirming && !(buttons & 1)) {
+    } else if (confirming && !(buttons & A)) {
       confirming = false
       handlers.confirm?.(false)
     }

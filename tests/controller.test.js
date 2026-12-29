@@ -103,10 +103,17 @@ test('menu navigation has axis hysteresis, bounded repeat and no diagonal double
   assert.deepEqual(actions(), [[0, 1]])
   poll(250)
   poll(2000)
-  assert.deepEqual(actions(), [[0, 1], [0, 1], [0, 1]])
+  assert.deepEqual(actions(), [
+    [0, 1],
+    [0, 1],
+    [0, 1],
+  ])
   press(14)
   press(15, 12)
-  assert.deepEqual(actions().slice(3), [[-1, 0], [0, -1]])
+  assert.deepEqual(actions().slice(3), [
+    [-1, 0],
+    [0, -1],
+  ])
 })
 
 test('holding a gameplay direction while pausing cannot select a menu item', () => {
@@ -158,7 +165,14 @@ test('only the active standard device can trigger requests, removal cancels with
 })
 
 test('unsupported and restricted browsers return neutral without interrupting the game loop', () => {
-  const input = makeController({}, { read: () => { throw new Error('Access blocked') } })
+  const input = makeController(
+    {},
+    {
+      read: () => {
+        throw new Error('Access blocked')
+      },
+    },
+  )
   assert.deepEqual(input.poll(), neutral)
   input.rumble('win')
   const empty = makeController({}, { read: () => null })
@@ -182,7 +196,9 @@ test('rumble uses the current device, avoids overriding a highlight, and tolerat
   pad.vibrationActuator.playEffect = () => Promise.reject(new Error('Unsupported haptics'))
   input.rumble('hit')
   poll(500)
-  pad.vibrationActuator.playEffect = () => { throw new Error('Disconnected') }
+  pad.vibrationActuator.playEffect = () => {
+    throw new Error('Disconnected')
+  }
   input.rumble('save')
-  await new Promise(resolve => setImmediate(resolve))
+  await new Promise((resolve) => setImmediate(resolve))
 })
