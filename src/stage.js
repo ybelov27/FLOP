@@ -1,3 +1,4 @@
+import {targetYaw,flightRoll} from './pose.js'
 import {makePacer} from './pacer.js'
 import {ripples} from './ripples.js'
 import {loadAsset} from './assets.js'
@@ -96,10 +97,9 @@ export async function createStage(canvas,quality){
     const ground=[.155,.405,.211][skin]
     const pitch=air?Math.atan2(g.vy,Math.hypot(g.vs,g.vx)+3)*.84:0
     const side=skin===1?.73:1.34
-    const roll=air?.11*Math.sin(t*16):side-.87*q
+    const roll=air?flightRoll(g,skin):side-.87*q
     const pressed=[.245,.4,.237][skin]
-    const rest=g.holding||Math.abs(g.aim)>.01?0:1
-    const yaw=air?-Math.atan2(g.vx,g.vs): -g.aim+rest*.86
+    const yaw=targetYaw(g)
     ang+=Math.atan2(Math.sin(yaw-ang),Math.cos(yaw-ang))*(1-Math.exp(-dt*17))
     hero.position.set(g.x,g.y+ground+(air?.15:q*(pressed-ground))+.015*Math.sin(6*t),-g.s)
     hero.rotation.set(pitch,ang,roll+(tail>0?2*PI*ease(tail/.43):0),'YXZ')

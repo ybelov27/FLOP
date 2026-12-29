@@ -28,6 +28,22 @@ try{
   const press=sel=>page.evaluate(selector=>{const el=document.querySelector(selector);if(el.disabled||el.getClientRects().length===0)throw new Error('Unavailable '+el.id);el.click()},sel)
   const mode=()=>page.evaluate(()=>document.body.dataset.mode)
   const step=count=>page.evaluate(n=>window.advance(n),count)
+  async function complete(chapter){
+    const shots=plan(chapter)
+    for(const [i,shot] of shots.entries()){
+      await step(shot.wait)
+      await page.mouse.move(390,221)
+      await page.mouse.down()
+      await page.mouse.move(Math.round(390+shot.angle*257.4),221)
+      await step(shot.duration)
+      assert.equal(await page.textContent('#range'),'Release','bad aim at '+chapter+'/'+i)
+      await page.mouse.up()
+      await step(shot.flight)
+      if(chapter===0&&i===1)assert.match(await page.textContent('#callout'),/Medal 1 \/ 3 · Perfect/)
+      console.log('Cleared',chapter+1,i+1)
+    }
+    assert.equal(await mode(),'movie')
+  }
   await page.waitForFunction(()=>document.body.dataset.mode==="home",null,{polling:100,timeout:60000})
   console.log(await mode());await step(1)
   await press('#help');await press('#ok')
@@ -46,19 +62,7 @@ try{
     await press('#ok')
     assert.equal(await page.getAttribute('body','data-panel'),'pause')
     await press('#resume')
-    const shots=plan(chapter)
-    for(const [i,shot] of shots.entries()){
-      await step(shot.wait)
-      await page.mouse.move(390,221)
-      await page.mouse.down()
-      await page.mouse.move(Math.round(390+shot.angle*257.4),221)
-      await step(shot.duration)
-      assert.equal(await page.textContent('#range'),'Release','bad aim at '+chapter+'/'+i)
-      await page.mouse.up()
-      await step(shot.flight)
-      console.log('Cleared',chapter+1,i+1)
-    }
-    assert.equal(await mode(),'movie')
+    await complete(chapter)
     await press('#skip')
     assert.equal(await mode(),'end')
     await press('#next')
@@ -78,6 +82,13 @@ try{
   await step(27)
   assert.match(await page.textContent('#ghostTimer'),/Ghost/)
   if(process.env.CAPTURE)await page.screenshot({path:'.cache/ghost.jpg',quality:95})
+  // Restart the race with an identical sequence of inputs. All three fish
+  // use the same physics, so the finish line and ghost should coincide.
+  await page.keyboard.press('Escape')
+  await press('#restart')
+  await complete(0)
+  await press('#skip')
+  assert.match(await page.textContent('#panel'),/GhostTie/)
   assert.deepEqual(errors,[])
   console.log('Campaign passed',save.records)
 }finally{await browser.close()}

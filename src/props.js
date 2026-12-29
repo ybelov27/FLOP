@@ -350,7 +350,7 @@ function board(b, w, d) {
   const hero = w >= 7.5 && d >= 6.5
   if (hero) {
     ingredient(b, 'CitrusHalf', [-1.96, .002, .29], 1.02, .926)
-    ingredient(b, 'CitrusSlice', [-1.53, .001, 1.03], -.188, .822)
+    ingredient(b, 'CitrusSlice', [-1.72, .001, 1.27], -.188, .822)
     ingredient(b, 'Basil', [-1.8, 0, 2.16], .77, .972, 0xecdcb9)
     ingredient(b, 'Rosemary', [-.632, 0, 1.93], .345, .747, 0xb6bd94)
     ingredient(b, 'CitrusHalf', [1.68, .002, -1.773], .29, .932, 0xfcedcf)

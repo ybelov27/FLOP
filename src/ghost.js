@@ -1,3 +1,4 @@
+import {restingYaw, targetYaw,flightRoll} from './pose.js'
 import { power, step } from './sim.js'
 
 // One key every 10 physics ticks (12 Hz), plus exact takeoff, impact and
@@ -18,7 +19,7 @@ export function createTape(skin = 0) {
     air = false,
     boosting = false,
     flick = -1
-  let yaw = 0.86,
+  let yaw = restingYaw,
     valid = true
 
   function append(frame) {
@@ -43,7 +44,7 @@ export function createTape(skin = 0) {
       return
     }
     if (previous && !delta) return
-    if (!previous && tick === 1) append([0, 0, quantize(g.pads[0].y), 0, 86, 0, quantize(side)])
+    if (!previous && tick === 1) append([0, 0, quantize(g.pads[0].y), 0, quantize(restingYaw), 0, quantize(side)])
 
     const cut = g.respawn > 0 || g.falls !== falls
     falls = g.falls
@@ -55,18 +56,17 @@ export function createTape(skin = 0) {
     air = flying
 
     if (cut) {
-      yaw = 0.86
+      yaw = restingYaw
       flick = -1
       previous = [tick]
     } else {
       // Use the playable rig’s YXZ pose, keeping the height in simulation space.
-      const rest = g.holding || Math.abs(g.aim) > 0.01 ? 0 : 0.86
-      const heading = flying ? -Math.atan2(g.vx, g.vs) : rest - g.aim
+      const heading = targetYaw(g)
       yaw = angle(yaw + angle(heading - yaw) * damp)
       const pitch = flying ? Math.atan2(g.vy, Math.hypot(g.vs, g.vx) + 3) * 0.84 : 0
       const spin = Math.max(0, 1 - (g.t - flick) / 0.43)
       const roll =
-        (flying ? 0.11 * Math.sin(g.t * 16) : side - 0.87 * power(g)) +
+        (flying ? flightRoll(g, skin) : side - 0.87 * power(g)) +
         Math.PI * 2 * spin * spin * (3 - 2 * spin)
       previous = [
         tick,

@@ -75,7 +75,7 @@ function freshStart(){
   save();setup(i);play(rival)
 }
 const audio=soundtrack(data)
-let stage,g=game(),mode='loading',panel='',before='',clock=0,elapsed=0,accum=0,pointer=null,toast=0,banner=0
+let stage,g=game(),mode='loading',panel='',before='',clock=0,elapsed=0,accum=0,pointer=null,toast=0,banner=0,medalToast=0
 let last=0,ready=false,previousShotTime=0,frames=0,measureStart=0
 let redraw=false, aimOffset=0, safeBefore=false
 const keys=new Set()
@@ -201,7 +201,7 @@ function state(next){
   set('collection',icon('fish')+'<b>'+String(sum()).padStart(2,'0')+'</b><span>/ 09</span>')
   audio.quiet(next==='intro')
 }
-function setup(i){race=recorder=null;audio.location(i);g=game(i);stage.reset(g);toast=banner=0;set('message','');set('callout','')}
+function setup(i){race=recorder=null;audio.location(i);g=game(i);stage.reset(g);toast=banner=medalToast=0;set('message','');set('callout','')}
 function home(){saveRun();setup(0);state('home')}
 function modal(name,body,closable=true){
   cancel()
@@ -356,7 +356,10 @@ function effects(){
       case 'hit':audio.sound(e.p.event==='gull'?'gull':'knife',.71,.88);say('Bonk!');break
       case 'land':
         audio.sound(e.p.save?'splash':'slap',.63,.89+Math.random()*.21)
-        if(e.center&&g.combo>1)say('Perfect ×'+g.combo,false,.95)
+        if(e.center&&g.combo>1){
+          const medal=e.p.event==='gold'&&g.t<medalToast
+          say((medal?'Medal '+g.tokens.size+' / 3 · ':'')+'Perfect ×'+g.combo,false,medal?1.5:.95)
+        }
         if(e.fresh&&chapters[g.chapter].remarks[e.p.i])say(chapters[g.chapter].remarks[e.p.i],true,2.45)
         break
       case 'save':saveRun();audio.sound('bell',.36,1.12);say('Checkpoint!');break
@@ -367,7 +370,7 @@ function effects(){
         const reward=roster.find(r=>previous<r.at&&sum()>=r.at)
         if(reward)say(reward.name+' unlocked in the Fish locker!',true,3)
         audio.sound('coin',.55,.96+.06*g.tokens.size)
-        say('Medal '+g.tokens.size+' / 3')
+        say('Medal '+g.tokens.size+' / 3');medalToast=toast
         break
       }
       case 'fall':audio.sound(g.chapter?'splash':'slap');say(['Wrong way!','Still raw.','Gravity wins.','Call a cod.'][g.falls%4],false,.65);break
