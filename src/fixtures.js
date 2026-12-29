@@ -41,27 +41,13 @@ function arch(g,label,w){
   box(g,0,5,0,w+.44,1.27,.17,ink)
   sign(g,label,5,5,'#0d5959')
 }
-let coinFace,rind,gullModel
+let hardware,rind,gullModel
 export async function loadFixtures(){
-  gullModel=(await loadAsset(new GLTFLoader(), './models/herring_gull.glb')).scene
+  const assets=await Promise.all(['herring_gull','hardware'].map(name=>loadAsset(new GLTFLoader(),'./models/'+name+'.glb')))
+  gullModel=assets[0].scene
+  hardware=assets[1].scene
+  hardware.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true})
   gullModel.traverse(m=>{if(m.isMesh){m.castShadow=m.receiveShadow=true;m.material.side=T.DoubleSide}})
-  const canvas=document.createElement('canvas');canvas.width=canvas.height=512
-  const ctx=canvas.getContext('2d');ctx.translate(256,256)
-  ctx.fillStyle='#151515';ctx.fillRect(-256,-256,512,512)
-  ctx.strokeStyle='#bbb';ctx.lineWidth=6
-  for(const r of [188,227]){ctx.beginPath();ctx.arc(0,0,r,0,PI*2);ctx.stroke()}
-  ctx.fillStyle='#eee'
-  for(let i=0;i<48;i++){
-    ctx.rotate(PI/24);ctx.beginPath();ctx.arc(0,207,5,0,PI*2);ctx.fill()
-  }
-  ctx.beginPath();ctx.moveTo(160,0);ctx.bezierCurveTo(84,-90,-22,-78,-104,-14)
-  ctx.lineTo(-162,-66);ctx.lineTo(-147,0);ctx.lineTo(-162,69)
-  ctx.lineTo(-104,16);ctx.bezierCurveTo(-23,78,74,81,160,0);ctx.fill()
-  ctx.fillStyle='#222';ctx.beginPath();ctx.arc(100,-10,9,0,PI*2);ctx.fill()
-  ctx.lineWidth=8;ctx.strokeStyle='#222';ctx.beginPath();ctx.arc(120,0,56,2.36,3.95);ctx.stroke()
-  ctx.fillStyle='#bbb';ctx.font='48px "Anton"';ctx.textAlign='center'
-  ctx.fillText('FIN & SON',0,-87);ctx.fillText('01',0,138)
-  coinFace=new T.CanvasTexture(canvas)
   const melon=document.createElement('canvas');melon.width=1024;melon.height=512
   const c=melon.getContext('2d'), pixels=c.createImageData(1024,512)
   for(let y=0;y<512;y++)for(let x=0;x<1024;x++){
@@ -73,12 +59,7 @@ export async function loadFixtures(){
   c.putImageData(pixels,0,0);rind=new T.CanvasTexture(melon);rind.colorSpace=T.SRGBColorSpace
 }
 function medal(g){
-  const metal={metalness:.81,roughness:.29,emissive:0xc67918,emissiveIntensity:.28}
-  solid(g,new T.CylinderGeometry(.515,.515,.105,52),0xf0b954,0,0,0,metal).rotation.x=PI/2
-  for(const s of [-1,1]){
-    solid(g,new T.TorusGeometry(.495,.022,8,44),0xffcf7a,0,0,s*.05,metal)
-    solid(g,new T.CircleGeometry(.49,48),0xffcc7c,0,0,s*.056,{...metal,map:coinFace,bumpMap:coinFace,bumpScale:.74,emissiveMap:coinFace,emissiveIntensity:.83}).rotation.y=s===1?0:PI
-  }
+  g.add(hardware.getObjectByName('Medal').clone())
 }
 function dishes(g){
   const profile=[[0,.011],[.3,.011],[.315,0],[.34,.002],[.348,.019],[.467,.034],[.589,.093],[.613,.115],[.611,.137],[.595,.144],[.581,.14],[.471,.084],[.35,.059],[0,.059]]
@@ -91,16 +72,7 @@ function dishes(g){
   }
 }
 function knife(g){
-  const shape=new T.Shape()
-  shape.moveTo(-1.36,.1);shape.quadraticCurveTo(-.25,-.09,1.32,.048)
-  shape.lineTo(1.32,.97);shape.lineTo(-1.32,.97);shape.closePath()
-  shape.holes.push(new T.Path().absarc(-1.065,.73,.088,0,2*PI,false))
-  const geo=new T.ExtrudeGeometry(shape,{depth:.063,bevelEnabled:true,bevelSegments:3,bevelSize:.022,bevelThickness:.02})
-  solid(g,geo,steel,0,0,-.033,{metalness:.92,roughness:.23})
-  box(g,.16,.083,0,2.36,.071,.105,0xf5fbff,.022,{metalness:.8,roughness:.19})
-  box(g,2.17,.82,0,1.75,.32,.25,0x392019,.11)
-  box(g,1.44,.82,0,.29,.328,.258,steel,.056,{metalness:.82})
-  for(let i=0;i<3;i++)ball(g,1.8+i*.48,.82,.125,.042,.042,.013,0xd5b985)
+  g.add(hardware.getObjectByName('Cleaver').clone())
 }
 function melon(g){
   const m=solid(g,new T.SphereGeometry(.71,48,28),0xffffff,0,0,0,{map:rind,bumpMap:rind,bumpScale:.013,roughness:.41})
