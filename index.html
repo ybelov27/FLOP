@@ -9,8 +9,8 @@
 <link rel="preload" as="image" href="./cover.webp" media="(min-aspect-ratio: 91/100)">
 <link rel="preload" as="image" href="./cover-phone.webp" media="(max-aspect-ratio: 9/10)">
 <link rel="icon" href="./fish.svg">
-  <script type="module" crossorigin src="./assets/index-DpgvZiFY.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BZPuUV-q.css">
+  <script type="module" crossorigin src="./assets/index-CRTqp9qQ.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BU-q2D7o.css">
 </head>
 <body>
 <canvas id="game" aria-label="FLOP! 3D game"></canvas>
@@ -51,6 +51,18 @@
     <button id="tips" class="round" aria-label="How to play" title="How to play"></button>
   </section>
   <section id="movie" hidden><span id="caption"></span><button id="skip" class="textbtn">Skip</button></section>
+  <section id="photo" hidden aria-label="Photo mode">
+    <small>Photo mode</small>
+    <button class="round" id="photoExit" aria-label="Exit photo mode"></button>
+    <div id="photoBar">
+      <button class="round" id="photoMinus" aria-label="Zoom out">−</button>
+      <button class="round" id="photoPlus" aria-label="Zoom in">+</button>
+      <button class="primary" id="photoSave">Save photo</button>
+      <button class="round" id="photoClean" aria-label="Hide controls"></button>
+    </div>
+    <div id="photoStatus" role="status"></div>
+    <span id="photoHint">Drag to orbit</span>
+  </section>
   <section id="overlay" hidden><div id="panel" role="dialog" aria-modal="true" aria-label="Game menu"></div></section>
 </div>
 </body></html>
