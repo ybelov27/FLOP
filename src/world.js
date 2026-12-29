@@ -582,12 +582,85 @@ function deliveryDoors(stage) {
   })
 }
 
+// The photo camera can orbit behind the prep board. Close that side of the
+// kitchen with the counter and empty tank from Finn's opening scene.
+function backCounter({ place, box, put, line, orb, shadow, materials }) {
+  const steel = 0x3a3932
+  box('plaster', 0x907960, 0, 4.22, 12.08, 27, 15.76, .4)
+  for (const x of [-8, 0, 8]) {
+    put('plane', 'glaze', 0xdcd3bd, x, .24, 11.82, 8.01, 8, 1, 0, PI)
+    put('plane', 'frosted', 0xffebcd, x, 7.53, 11.78, 7.95, 6.39, 1, 0, PI)
+    for (const u of [-4, -1.33, 1.33, 4]) {
+      box('iron', steel, x + u, 7.53, 11.67, Math.abs(u) === 4 ? .27 : .117, 6.63, .28)
+    }
+  }
+  for (const y of [4.3, 6.81, 9.06, 10.78]) box('iron', steel, 0, y, 11.58, 24.67, .16, .29)
+  box('veneer', 0x8b7656, 0, 4.15, 11.5, 24.9, .22, .8)
+  box('veneer', 0x735139, -4, 7.29, 8.94, 8.32, .47, .58)
+  place('butcher', -4, -3.49, 9.56, PI)
+  place('prep', 4, -3.49, 9.56, PI)
+  for (const s of sides) {
+    place('lamp', -4 + 1.88 * s, 2.96, 8.94, PI)
+    put('plane', 'lampPool', 0xffdb98, -4 + 1.88 * s, .496, 8.94, 3.75, 3.25, 1, -PI / 2)
+    shadow(4 * s, -3.482, 9.54, 9.11, 5.72)
+  }
+  place('pantry', -4.48, .48, 10.73, PI, .93)
+  place('plates', -2.18, .48, 8.53, PI)
+  place('bowls', -4.46, .48, 8.71, PI + .07, .91)
+  place('utensils', -6.78, .48, 8.88, PI - .16, .93)
+  place('trays', -5.49, -2.435, 9.47, PI + .05)
+  place('bowls', -2.24, -2.435, 9.43, PI)
+  place('cruet', 7.14, .48, 9.53, PI - .54, .79)
+
+  const tint = canvas(384, 192, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h)
+    g.addColorStop(0, '#d8fff3')
+    g.addColorStop(.19, '#399d9a')
+    g.addColorStop(1, '#083b40')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, w, h)
+    const random = randomSequence(56)
+    for (let i = 0; i < 165; i++) {
+      const x = (i % 2 ? .81 : .09) * w + (random() - .5) * 58, y = h * random()
+      ctx.strokeStyle = '#edfffda6'
+      ctx.beginPath()
+      ctx.arc(x, y, .48 + 2.28 * random() ** 4, 0, TAU)
+      ctx.stroke()
+    }
+  })
+  materials.tank = new T.MeshStandardMaterial({ map: tint, emissiveMap: tint, emissive: 0x85fbff, emissiveIntensity: .88 })
+  materials.tankGlass = new T.MeshStandardMaterial({
+    transparent: true, depthWrite: false, opacity: .31, roughness: .12, metalness: .33, envMapIntensity: 2.4,
+  })
+  const cx = 3.29, cz = 9.48
+  put('plane', 'tank', 0x89c6ce, cx, 1.95, cz + 1.33, 5.66, 2.64, 1, 0, PI)
+  box('tankGlass', 0x64ddea, cx, 1.91, cz, 5.68, 2.52, 2.67)
+  for (const s of sides) {
+    for (const f of sides) box('iron', steel, cx + 2.81 * s, 2, cz + 1.33 * f, .1, 2.84, .1)
+    line('metalSheet', 0xd9c9b3, [cx + 2.08 * s, 3.49, cz], [cx + 2.08 * s, 3.69, cz], .08)
+  }
+  for (const y of [.59, 3.37]) box('iron', 0x1b2829, cx, y, cz, 5.85, .22, 2.85)
+  box('metalSheet', 0x79837b, cx, 3.69, cz, 4.32, .07, .13)
+  box('plaster', 0x947d54, cx, .73, cz, 5.56, .12, 2.58)
+  for (let i = 0; i < 16; i++) {
+    const size = .18 + .27 * (1 + Math.cos(1.13 * i))
+    orb('iron', i % 2 ? 0x596051 : 0x76664d, cx + 2.07 * Math.sin(i * 2.25),
+      .76, cz + .61 * Math.cos(i), size, size * .74, size * .92, 0, i, .24 * Math.sin(i))
+  }
+  for (const s of sides) for (let i = -3; i <= 3; i++) {
+    const h = 1.83 - Math.abs(i) * .25
+    orb('iron', 0x427e4d, cx + 1.82 * s - .12 * i, .83 + h * .43, cz,
+      .101, h * .53, .36, 0, i, .24 * i)
+  }
+}
+
 function restaurant(stage) {
   const { length, put, box, shadow, line, rng } = stage
   const { place } = stage
   kitchenGraphics(stage)
   const count = Math.ceil((length + 20) / 8)
   restaurantShell(stage, count)
+  backCounter(stage)
   const steamOrigins = []
   const rows = [
     ['rack', 'butcher', 'range', 'prep', 'range', 'sink', 'fridge', 'rack', 'butcher', 'prep', 'range', 'fridge', 'sink', 'prep', 'butcher', 'rack', 'fridge'],
@@ -924,7 +997,13 @@ function quayWall(stage, s, z, dock) {
   for (let j = 0; j < 4; j++) tube('wood', 0xddc9a4, post, .29 + .096 * j, p, .304, .086)
   if (!dock) return
   place('dory', s * 10.43, -3.31, z, s * .022, .994)
-  line('wood', 0xc9b898, [s * 10.43, -1.74, z + 4.15], [post, .41, z + 6.59], .038)
+  // The first bay runs up to the bridge, with no next pier to tie off to.
+  const mooring = z === 8 ? z + 5.39 : z + 6.59
+  if (z === 8) {
+    tube('wood', 0x775637, post, -1.56, mooring, .247, 5.08)
+    tube('iron', 0x4c4035, post, .86, mooring, .269, .14)
+  }
+  line('wood', 0xc9b898, [s * 10.43, -1.74, z + 4.15], [post, .41, mooring], .038)
   line('wood', 0xc9b898, [s * 10.41, -1.91, z - 3.96], [post, .44, p], .038)
   for (const b of sides) {
     line('iron', ink, [s * 12.43, .47, z + b * .56], [s * 12.43, -3.48, z + b * .56], .056)
@@ -1004,6 +1083,30 @@ function marketAssets({ shapes, materials }) {
   materials.price = new T.MeshStandardMaterial({ map: chalk, roughness: .94 })
 }
 
+// A smaller bridge ties off the canal behind the starting crate. Reuse the
+// original extruded arch in the opposite direction and keep the tower unique.
+function canalEntrance(stage) {
+  const { box, put, place } = stage
+  const z = 14.08
+  put('bridge', 'plaster', 0xd4936d, 0, 0, z, 1, .97, 1)
+  box('plaster', ivory, 0, 6.07, z + 1.68, 32.1, .44, 3.83)
+  box('plaster', ivory, 0, 7.42, z, 32, .22, .51)
+  for (let i = -15; i <= 15; i++) box('plaster', 0xfbd199, i, 6.86, z, .36, 1.28, .39)
+  for (let i = 0; i < 25; i++) {
+    const a = PI * i / 24
+    box('plaster', i % 2 ? 0xf7d09d : ivory, Math.cos(a) * 8.52,
+      -1.04 + Math.sin(a) * 6.01, z - .15, .97, .78, .51, 0, 0, a)
+  }
+  for (const s of sides) {
+    place('headland', s * 22, -4.46, 39, -s, [24, s === 1 ? 14 : 19, 24], 0x789982)
+    box('iron', ink, s * 11, 6.12, z - .27, .13, .12, .8)
+    box('seawall', 0xe0c29f, s * 18.26, -2.11, z + 1.69, 4.53, 3.72, 3.48)
+  }
+  place('sloop', 2.63, -3.46, 22, 1.12, .83)
+  place('sails', 2.63, -3.46, 22, 1.12, .83, 0xae5029)
+  bunting(stage, [-11, 6.02, z - .55], [11, 6.16, z - .62], 1.9, 17)
+}
+
 function market(stage) {
   const { length, place, shadow } = stage
   quay(stage)
@@ -1039,6 +1142,7 @@ function market(stage) {
     if (i % 3 === 0) bunting(stage, [-12.22, 12.11, z - 4.31], [12.22, 13.09, z - 8.95], 1.73, 17)
   }
   marketBridge(stage, -length - 18)
+  canalEntrance(stage)
   horizon(stage)
   gulls(stage, 14)
 }
@@ -1252,12 +1356,15 @@ function marina(stage) {
   for (let j = 0; j < 10; j++) {
     place('boulder', 21.43 + 2.69 * j, -3.89, -length + 11.18, j, [3.58, 2.14 + 1.91 * rng(), 4.98], 0xb9a085, .13, .26)
   }
+  place('headland', -33.5, -4.93, 37.4, .72, [23, 18, 25], 0xa38978)
+  place('headland', 26.2, -4.58, 33.6, -.49, [18, 10, 21], 0x8f7963)
   lighthouse(stage, -16.6, -length - 17.21)
   rig(0, 0, 0, () => {
     const sailboat = (x, z, yaw, size, color) => {
       place('sloop', x, -3.51, z, yaw, size)
       if (color) place('sails', x, -3.51, z, yaw, size, color)
     }
+    sailboat(-4.4, 19.62, 1.41, 1.17, 0xb66738)
     sailboat(11.82, -1.32, .19, .986, 0x395965)
     place('dory', 11.93, -3.45, -13.14, -.23, 1.07)
     sailboat(11.73, -27.72, -.092, .91)
