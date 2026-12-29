@@ -9,7 +9,7 @@ try{
   const page=await browser.newPage({viewport:{width:780,height:440},deviceScaleFactor:.7})
   const errors=[]
   page.on('pageerror',e=>console.error(e.stack)||errors.push(e.stack))
-  page.on('console',m=>{if(m.type()==="error"){console.error(m.text());errors.push(m.text())}})
+  page.on('console',m=>{if(m.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY/.test(m.text())){console.error(m.text());errors.push(m.text())}})
   page.on('response',r=>{if(r.status()>=400)errors.push(r.url())})
   await page.addInitScript(()=>{
     localStorage.setItem('flop-v1',JSON.stringify({quality:'eco',reduced:true}))

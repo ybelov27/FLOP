@@ -9,7 +9,7 @@ try{
   for(const phone of [false,true]){
     const page=await browser.newPage({viewport:phone?{width:390,height:844}:{width:1200,height:720},hasTouch:phone})
     const errors=[]
-    page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
+    page.on('console',m=>{if(m.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY/.test(m.text()))errors.push(m.text())})
     page.on('pageerror',e=>errors.push(e.message))
     await page.goto(url,{timeout:90000})
     await page.click('#start',{timeout:60000})

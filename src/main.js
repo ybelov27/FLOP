@@ -2,7 +2,7 @@ import {createTape,readTape} from './ghost.js'
 import {createPhoto} from './photo.js'
 import {makeController} from './controller.js'
 import {readSave, capture, resume, finish, medalCount, saveLabel, nextChapter} from './progress.js'
-import {onAssetProgress} from './assets.js'
+import {prepareAssets,streamDetails} from './assets.js'
 import './style.css'
 import { game, restore, tick, hold, release, step, power, predict, clamp, leadAngle, guidance } from './sim.js'
 import { chapters } from './story.js'
@@ -508,7 +508,7 @@ function frame(now){
   requestAnimationFrame(frame)
 }
 async function boot(){
-  onAssetProgress(ratio=>{
+  await prepareAssets(ratio=>{
     const value=Math.floor(ratio*90)+'%'
     $('progress').style.width=value
     $('percent').textContent=value
@@ -530,6 +530,7 @@ async function boot(){
   $('progress').style.width=$('percent').textContent='100%'
   await yieldFrame()
   buttons();input();home();show('interface')
+  streamDetails()
   requestAnimationFrame(frame)
 }
 boot().catch(err=>{

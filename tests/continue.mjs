@@ -23,7 +23,7 @@ try{
   async function open(){
     const p=await context.newPage()
     p.on('pageerror',e=>errors.push(e.message))
-    p.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
+    p.on('console',m=>{if(m.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY/.test(m.text()))errors.push(m.text())})
     await p.goto(url,{timeout:90000})
     await p.waitForFunction(()=>document.body.dataset.mode==='home',null,{polling:100,timeout:60000})
     await p.evaluate(()=>window.advance(1))
