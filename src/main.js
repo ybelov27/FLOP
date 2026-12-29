@@ -112,6 +112,13 @@ const pad=makeController({
   disconnect:()=>{padActivity(false);if(mode==='play'&&!panel)pause();cancel()}
 })
 const sum=()=>medalCount(data)
+const roster=[
+  {name:'Finn',label:'Finn the salmon',tag:'Fresh out of patience',at:0,species:'Salmon'},
+  {name:'Gordon',label:'Goldfish Gordon',tag:'All fins, no brakes',at:3,species:'Goldfish'},
+  {name:'Sumi',label:'Sumi the koi',tag:'Too fancy for the menu',at:9,species:'Koi'}
+]
+let preview=data.skin
+const personalize=text=>text.replaceAll('Finn',roster[data.skin].name).replaceAll('SALMON',roster[data.skin].species.toUpperCase())
 function toggleAudio(){
   data.sound=!data.sound;audio.mix();save();soundIcon()
   if(panel==='settings')settings()
@@ -169,8 +176,8 @@ function rows(items){return items.map(([a,b])=>'<div class="row"><b>'+a+'</b><sp
 function intro(i){
   setup(i);state('intro')
   const c=chapters[i],saved=data.runs[i]
-  const resumeText=saved?(saveLabel(data,i)+' · '+format(saved.t)+' · '+saved.tokens.length+'/3 medals'):c.ticket
-  modal('intro','<small>Chapter 0'+(i+1)+' &nbsp; / &nbsp; '+c.time+'</small><h2>'+c.title+'</h2><p>'+c.line+'</p><div class="ticket">'+resumeText+'</div><p>'+c.mission+'</p><div class="stack">'+button('go',(saved?'Resume':'Begin')+icon('arrow'),'primary')+(saved?button('newRun','Restart chapter'):'')+'</div>')
+  const resumeText=saved?(saveLabel(data,i)+' · '+format(saved.t)+' · '+saved.tokens.length+'/3 medals'):personalize(c.ticket)
+  modal('intro','<small>Chapter 0'+(i+1)+' &nbsp; / &nbsp; '+c.time+'</small><h2>'+c.title+'</h2><p>'+personalize(c.line)+'</p><div class="ticket">'+resumeText+'</div><p>'+c.mission+'</p><div class="stack">'+button('go',(saved?'Resume':'Begin')+icon('arrow'),'primary')+(saved?button('newRun','Restart chapter'):'')+'</div>')
   bind('go',()=>{if(saved)resume(data,g);play()})
   if(saved)bind('newRun',freshStart)
 }
@@ -232,12 +239,28 @@ function levels(){
   chapters.forEach((_,i)=>bind('level'+i,()=>intro(i)))
 }
 function locker(){
-  const count=sum()
-  modal('locker','<small>'+count+' / 9 medals</small><h2>Fish locker</h2><div class="stack">'+['Finn the salmon','Goldfish Gordon'].map((label,i)=>{
-    const lock=i&&count<3
-    return '<button class="choice '+(data.skin===i?'selected':'')+'" id="skin'+i+'" '+(lock?'disabled':'')+'>'+icon('fish')+'<div>'+label+'<span>'+(lock?'Collect 3 medals in total':i?'All fins, no brakes':'Fresh out of patience')+'</span></div>'+icon(lock?'lock':data.skin===i?'check':'arrow')+'</button>'
-  }).join('')+'</div>')
-  for(let i=0;i<2;i++)bind('skin'+i,()=>{data.skin=i;document.body.dataset.skin=i;save();close()})
+  preview=data.skin
+  modal('locker','<small>'+sum()+' / 9 medals</small><h2>Fish locker</h2><div class="stack">'+roster.map(({label},i)=>
+    '<button class="choice" id="skin'+i+'">'+icon('fish')+'<div>'+label+'<span></span></div><span class="badge"></span></button>'
+  ).join('')+button('done','Back','primary')+'</div>')
+  const select=i=>{
+    preview=i
+    if(sum()>=roster[i].at){
+      data.skin=i
+      document.body.dataset.skin=i
+      save()
+    }
+    roster.forEach((fish,n)=>{
+      const btn=$('skin'+n),locked=sum()<fish.at
+      btn.classList.toggle('selected',n===i)
+      btn.setAttribute('aria-pressed',String(n===data.skin))
+      btn.querySelector('div span').textContent=locked?'Unlock at '+fish.at+' medals':fish.tag
+      btn.querySelector('.badge').innerHTML=icon(locked?'lock':n===data.skin?'check':'arrow')
+    })
+  }
+  select(data.skin)
+  roster.forEach((_,i)=>bind('skin'+i,()=>select(i)))
+  bind('done',close)
 }
 function win(){
   finish(data,g);save()
@@ -250,7 +273,7 @@ function movie(){
   const line=final?(elapsed<2?'At last. The ocean.':elapsed<4.3?'Wait. Is that the chef’s hook?':'<b>Finn pulled first.</b>'):
     g.chapter===0?(elapsed<2.05?'The chef reported a missing lunch.':'The cart reported a missing brake.'):
     (elapsed<2.05?'The last ferry cost one lemon.':'Fortunately, Finn had stolen two.')
-  set('caption',line)
+  set('caption',personalize(line))
   const crossed=t=>previousShotTime<t&&elapsed>=t
   if(final&&crossed(1.65))audio.sound('splash',.76)
   if(final&&crossed(2.32))audio.sound('reel',.44)
@@ -262,7 +285,7 @@ function movie(){
 function end(){
   const final=g.chapter===2,c=chapters[g.chapter]
   audio.cut();state('end');elapsed=8
-  modal('results','<small>'+(final?'The end · '+sum()+'/9 medals':'Chapter 0'+(g.chapter+1)+' complete')+'</small><h2>'+c.finish+'</h2><p>'+(final?c.outro:'Next up, '+chapters[g.chapter+1].location+'.')+'</p>'+
+  modal('results','<small>'+(final?'The end · '+sum()+'/9 medals':'Chapter 0'+(g.chapter+1)+' complete')+'</small><h2>'+c.finish+'</h2><p>'+(final?personalize(c.outro):'Next up, '+chapters[g.chapter+1].location+'.')+'</p>'+
   rows([['Time',format(g.t)+' / '+c.par+'s target'],['Medals',g.tokens.size+' / 3'],['Flops',g.jumps+' jumps · '+g.falls+' retries'],['Broken dishes','$'+g.damage+' · On the house']])+
   '<div class="stack">'+button('next',final?'Main menu':'Next chapter','primary')+button('again','Play again')+'</div>',false)
   bind('next',()=>final?home():intro(g.chapter+1))
@@ -287,7 +310,15 @@ function effects(){
         break
       case 'save':saveRun();audio.sound('bell',.36,1.12);say('Checkpoint!');break
       case 'smash':audio.sound('crash',.62);say('+$'+(125+e.p.i*25)+' damage!');break
-      case 'token':saveRun();audio.sound('coin',.55,.96+.06*g.tokens.size);say('Medal '+g.tokens.size+' / 3');break
+      case 'token':{
+        const previous=sum()
+        saveRun()
+        const reward=roster.find(r=>previous<r.at&&sum()>=r.at)
+        if(reward)say(reward.name+' unlocked in the Fish locker!',true,3)
+        audio.sound('coin',.55,.96+.06*g.tokens.size)
+        say('Medal '+g.tokens.size+' / 3')
+        break
+      }
       case 'fall':audio.sound(g.chapter?'splash':'slap');say(['Wrong way!','Still raw.','Gravity wins.','Call a cod.'][g.falls%4],false,.65);break
       case 'restore':say('Back in business',true,1.2);break
       case 'win':audio.sound('splash',.45);audio.chirp(370,1290,.44);win();break
@@ -415,8 +446,8 @@ function frame(now){
       effects();hud()
     }else if(mode==='movie')movie()
   }
-  if((mode!=='home'||data.skin===1)&&(redraw||!panel||mode==='home'||mode==='intro'||mode==='end')){
-    stage.update(g,clock,panel&&mode==='play'?0:dt,mode,elapsed,data.skin,data.reduced)
+  if((mode!=='home'||data.skin!==0||panel==='locker')&&(redraw||!panel||mode==='home'||mode==='intro'||mode==='end')){
+    stage.update(g,clock,panel&&mode==='play'?0:dt,panel==='locker'?'locker':mode,elapsed,panel==='locker'?preview:data.skin,data.reduced)
   }
   redraw=false
   if(!ready){show('splash',false);ready=true}

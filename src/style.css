@@ -41,7 +41,7 @@ svg{width:1.3em;height:1.3em;flex-shrink:0;stroke:currentColor;stroke-width:1.85
 #cover{background-size:cover;background-position:50% 50%;opacity:0}
 #cover img{display:block;width:100%;height:100%;object-fit:cover;object-position:58% 50%}
 body[data-mode=home] #cover{opacity:1}
-body[data-mode=home][data-skin="1"] #cover{opacity:0}
+body[data-mode=home]:not([data-skin="0"]) #cover,body[data-mode=home][data-panel=locker] #cover{opacity:0}
 body[data-mode=home][data-skin="0"] #scrim{background:linear-gradient(90deg,#02090bbd,transparent 49%),linear-gradient(0deg,#02090b88,transparent 37%,transparent 78%,#02090b42)}
 #scrim{background:linear-gradient(90deg,rgba(2,9,11,.9) 0%,rgba(5,12,12,.67) 23%,rgba(3,8,8,.1) 61%,transparent),linear-gradient(0deg,#04080990,transparent 33%,transparent 80%,#0309094d);opacity:0;transition:opacity .32s}
 body[data-mode=home] #scrim,body[data-mode=intro] #scrim{opacity:1}
@@ -147,3 +147,19 @@ body[data-input=pad] #mainmenu:has(button:focus) button:not(:focus){color:var(--
 body[data-input=pad] #mainmenu button:focus{color:var(--paper);transform:translateX(.38em);font-weight:780;outline:none}
 body[data-input=pad] #mainmenu:has(button:focus) button:not(:focus):before{opacity:0}
 body[data-input=pad] #mainmenu button:focus:before{opacity:1}
+
+body[data-panel=locker] #overlay{background:none;backdrop-filter:none}
+body[data-mode=home][data-panel=locker] #scrim{background:linear-gradient(90deg,#03090def,#050c0fd4 25%,transparent 55%)}
+body[data-panel=locker] #panel{width:min(38vw,440px)}
+body[data-panel=locker] .badge{font-size:1.1em;color:inherit}
+@media(max-aspect-ratio:9/10){
+body[data-panel=locker] #overlay{place-items:end start}
+body[data-mode=home][data-panel=locker] #scrim{background:linear-gradient(0deg,#03090dff,#050c0fe6 41%,transparent 70%)}
+body[data-panel=locker] #panel{width:100%}
+}
+@media(max-aspect-ratio:9/10) and (max-height:760px){
+body[data-panel=locker] #panel h2{font-size:32px;margin:6px 0}
+body[data-panel=locker] .stack{margin-top:5px}
+body[data-panel=locker] .choice{padding:8px 0}
+body[data-panel=locker] .primary{min-height:42px}
+}

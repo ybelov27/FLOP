@@ -38,15 +38,15 @@ export async function createStage(canvas,quality){
   resize(quality)
   const loader=new GLTFLoader()
   const load=async name=>(await loadAsset(loader, './models/'+name+'.glb')).scene
-  const [salmon,goldfish,chef]=await Promise.all([load('salmon'),load('fish'),load('chef'),preloadProps(),loadScenery(),loadFixtures()])
-  const fish=[rig(salmon),rig(goldfish)]
+  const [salmon,goldfish,koi,chef]=await Promise.all([load('salmon'),load('fish'),load('koi'),load('chef'),preloadProps(),loadScenery(),loadFixtures()])
+  const fish=[rig(salmon),rig(goldfish),rig(koi)]
   chef.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true})
   const bobber=hook()
   const thread=new T.Line(new T.BufferGeometry().setFromPoints([new V(),new V(),new V()]),new T.LineBasicMaterial({color:0xf2eee1,transparent:true,opacity:.92}))
   thread.frustumCulled=false
   scene.add(thread)
   const fx=effects(scene)
-  scene.add(chef,salmon,goldfish,bobber)
+  scene.add(chef,salmon,goldfish,koi,bobber)
   const worlds=new Map()
   let world,moveWorld,moveDeck,shake=0,impact=0,tail=0,follow=0,look=new V(),ang=0,lastS=0
   const pos=new V(),target=new V()
@@ -76,7 +76,7 @@ export async function createStage(canvas,quality){
     if(e.type==='win'){fx.burst(x,y+2,z,'confetti',120)}
   }
   function update(g,t,dt,mode,modeTime,skin,reduced){
-    const title=mode==='home'||mode==='intro', movie=mode==='movie'||mode==='end'
+    const title=mode==='home'||mode==='intro'||mode==='locker', movie=mode==='movie'||mode==='end'
     const portrait=camera.aspect<.9, ratio=camera.aspect
     const spring=1-Math.exp(-dt*8)
     const motion=reduced?0:1
@@ -89,11 +89,11 @@ export async function createStage(canvas,quality){
     wave.value+=dt*(air?18:g.holding?12:4)
     amt.value=air?.32:g.holding?.13+.18*q:.052
     hero.scale.set(1,1-impact*.8,1-.16*q)
-    const ground=skin?.405:.155
+    const ground=[.155,.405,.211][skin]
     const pitch=air?Math.atan2(g.vy,Math.hypot(g.vs,g.vx)+3)*.84:0
-    const side=skin?.73:1.34
+    const side=skin===1?.73:1.34
     const roll=air?.11*Math.sin(t*16):side-.87*q
-    const pressed=skin?.4:.245
+    const pressed=[.245,.4,.237][skin]
     const rest=g.holding||Math.abs(g.aim)>.01?0:1
     const yaw=air?-Math.atan2(g.vx,g.vs): -g.aim+rest*.86
     ang+=Math.atan2(Math.sin(yaw-ang),Math.cos(yaw-ang))*(1-Math.exp(-dt*17))
@@ -102,19 +102,24 @@ export async function createStage(canvas,quality){
     chef.visible=false;bobber.visible=false;thread.visible=false
     let fov=51,offsetX=0,offsetY=0,focus=0
     if(title){
-      const intro=mode==='intro'
-      const pan=Math.sin(t*.41)*.045*motion
+      const intro=mode==='intro', locker=mode==='locker'
+      const pan=Math.sin(t*.41)*(locker?.13:.045)*motion
       const angle=.93+pan
       const radius=portrait?3.45:3.38
-      const h=skin?.48:.206
-      hero.rotation.set(.013,2.78+pan*.8,skin?-.21:-.66+.04*Math.sin(t*2),'YXZ')
+      const h=[.206,.48,.263][skin]
+      hero.rotation.set(.013,2.78+pan*.8,skin===1?-.21:-.66+.04*Math.sin(t*2),'YXZ')
       hero.position.set(0,h-.003+.008*Math.sin(t*4),0)
       hero.scale.setScalar(1.14)
       amt.value=.061
-      pos.set(radius*Math.sin(angle),skin?1.39:1.56,radius*Math.cos(angle))
+      pos.set(radius*Math.sin(angle),skin===1?1.39:1.56,radius*Math.cos(angle))
       target.set(0,h,0)
       fov=portrait?2*Math.atan(1.41/ratio/3.6)*180/PI:clamp(2*Math.atan(2.57/ratio/3.6)*180/PI,26,53)
-      offsetX=portrait?0:-.193;offsetY=portrait?(intro?.23:.011):-.012
+      offsetX=portrait?0:-.193;offsetY=portrait?(intro||locker?.23:.011):-.012
+      if(locker){
+        offsetX=portrait?0:-.201
+        offsetY=portrait?.214:0
+        fov=portrait?2*Math.atan(1.54/ratio/3.6)*180/PI:clamp(2*Math.atan(2.54/ratio/3.6)*180/PI,21,74)
+      }
       if(intro){
         chef.visible=g.chapter===0
         chef.position.set(-3.35,-1.93,-3.78)
