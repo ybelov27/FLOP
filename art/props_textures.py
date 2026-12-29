@@ -50,42 +50,136 @@ def save(name, albedo, height, roughness):
     Image.fromarray(channel(albedo)).save(OUT / (name + '.webp'), quality=90)
 
 
+def ramp(x, a, b):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def cuts(size, count):
+    """Pressure variation, grouped knife strokes and occasional crossing cuts."""
+    marks = Image.new('L', (size, size))
+    draw = ImageDraw.Draw(marks)
+    for _ in range(count // 22):
+        cx, cy = np.clip(rng.normal(.5, .216, 2), .04, .96) * size
+        angle = rng.uniform(0, TAU)
+        spread = rng.uniform(.006, .21)
+        reach = rng.uniform(.007, .094)
+        for _ in range(22):
+            x, y = rng.normal([cx, cy], .036 * size)
+            turn = angle + rng.normal(0, spread)
+            length = rng.uniform(.1, 1.25) * reach * size
+            dx, dy = np.sin(turn) * length, np.cos(turn) * length
+            draw.line((x - dx, y - dy, x + dx, y + dy),
+                      fill=rng.integers(35, 240).item(), width=rng.choice([1, 1, 2]).item())
+    return np.asarray(marks.filter(ImageFilter.GaussianBlur(.49)), dtype=np.float32) / 255
+
+
 def butcher():
-    size = 1024
+    """Slabs of long-grain walnut, with cut marks and a wet fish silhouette."""
+    size = 1536
     u, v = unit_grid(size)
-    x, y = u * 8, v * 7
-    ix, iy = x.astype(int), y.astype(int)
+    edges = np.array([.102, .237, .407, .568, .712, .889])
+    slab = np.searchsorted(edges, v)
+    seam = np.zeros_like(u)
+    for y in edges:
+        seam += np.exp(-((v - y) * size) ** 2)
+    warp = v + .008 * noise(u, v, 2, 10) + .002 * noise(u, v, 5, 19)
+    knot = np.zeros_like(u)
+    # Deflect the growth rings around tiny, roughly elliptical branch scars.
+    for x, y, r in ((.22, .298, .021), (.782, .636, .029), (.894, .155, .036),
+                    (.36, .837, .018), (.11, .503, .016), (.68, .357, .013)):
+        a = (u - x) * .62
+        b = (v - y) + .0017 * noise(u, v, 25)
+        radius = np.sqrt(a * a + b * b)
+        warp -= b * .84 * np.exp(-radius ** 2 / (3 * r) ** 2)
+        scar = np.exp(-1.43 * (radius / r) ** 2)
+        knot += scar * (1 + .29 * np.sin(28 * radius / r))
+    warp += rng.random(7)[slab]
+    core = warp + .00095 * noise(u, warp, 7, 43)
+    grain = (core * 88 + 1.15 * noise(u, core, 3, 17)
+             + .07 * noise(u, core, 8, 110))
+    ring = (.5 + .5 * np.sin(TAU * grain)) ** 4
+    early = (.5 + .5 * np.sin(TAU * grain + 1.82)) ** 5
+    fibre = noise(u, core, 9, 435)
+    pores = np.maximum(0, noise(u, core, 69, 830) + .24 * fibre - 1.13)
+    streak = noise(u, core, 6, 114)
+    worn = np.exp(-18 * ((u - .5) ** 2 + .9 * (v - .5) ** 2))
+    warm = noise(u, core, 4, 17)
+    dust = rng.normal(size=u.shape).astype(np.float32)
+    knives = cuts(size, 2180) * (.77 + .18 * dust)
+    grime = .55 * noise(u, v, 7, 6) + .19 * noise(u, v, 49, 40)
+    tint = np.array([.98, 1.15, .94, 1.055, .95, 1.1, .99], dtype=np.float32)[slab]
+    # Water just beneath Finn and where the chef squeezed the lemon.
+    wet = np.zeros_like(u)
+    for x, y, a, b in ((.5, .5, .098, .195), (.315, .31, .07, .045),
+                        (.573, .20, .092, .055), (.24, .71, .041, .022)):
+        d = ((u - x) / a) ** 2 + ((v - y) / b) ** 2
+        d += .28 * noise(u, v, 11, 9) + .115 * noise(u, v, 54) + .043 * noise(u, v, 170)
+        wet = np.maximum(wet, ramp(d, 1.01, .82))
+    spatter = ramp(noise(u, v, 108) + .88 * grime, 2.18, 2.69)
+    wet = np.maximum(wet, spatter * (.29 + .65 * worn))
+    tone = (12 * streak + 4.4 * warm - 18 * ring + 9 * early + 8 * fibre - 23 * pores
+            + 7 * dust - 74 * knot - 43 * seam - 14 * wet + 7 * grime
+            + 10 * worn + 38 * knives)
+    albedo = np.stack((157 * tint + tone, 95 * tint + tone * .84 + 3 * warm,
+                       54 * tint + tone * .63 + 2 * warm), -1)
+    relief = (.066 * fibre - .26 * pores - .11 * ring + .059 * dust
+              - .78 * seam - knives * 1.06 - .34 * knot)
+    height = relief * (1 - wet * .76) + .46 * wet
+    rough = (.54 + .066 * grime + .013 * streak + .12 * pores + .25 * knives
+             + .046 * dust - .06 * worn)
+    rough = rough * (1 - wet) + wet * (.15 + .038 * grime)
+    save('butcher', albedo, height, rough)
 
-    def cells():
-        return rng.random((7, 8))[iy, ix]
 
-    # Offset the heartwood outside most staves so the end grain opens into arcs.
-    a, b = x % 1 - (cells() * 3.6 - 1.3), y % 1 - (cells() * 3.6 - 1.3)
-    r = np.sqrt(a * a + b * b)
-    theta = np.arctan2(a, b)
-    rays = np.sin(theta * 172 + np.sin(39 * theta) + .3 * np.sin(7 * r)) ** 18
-    distortion = (.35 * noise(u, v, 9) + .16 * noise(u, v, 31)
-                  + .05 * noise(u, v, 109))
-    t = r * (9 + cells() * 7) + distortion + .2 * np.sin(19 * r)
-    latewood = (.5 + .5 * np.cos(TAU * t)) ** 4
-    pores = rng.normal(size=x.shape)
-    seams = np.exp(-np.minimum(abs(x - x.round()), abs(y - y.round())) * 170)
-    cuts = Image.new('L', (size, size))
-    draw = ImageDraw.Draw(cuts)
-    for _ in range(340):
-        cx, cy = rng.normal(.5, .17, (2,)) * size
-        angle = rng.choice([-.9, .2, 1.3, 2.2]) + rng.normal(0, .15)
-        length = rng.uniform(4, 130)
-        dx, dy = np.sin(angle) * length, np.cos(angle) * length
-        draw.line((cx - dx, cy - dy, cx + dx, cy + dy), fill=rng.integers(30, 180).item())
-    cuts = np.asarray(cuts.filter(ImageFilter.GaussianBlur(.55))) / 255
-    tone = ((cells() - .5) * 39 - 13 * latewood - 7 * rays + 5.5 * pores
-            + 5 * noise(u, v, 27, 15) - 52 * seams - 28 * cuts)
-    warmth = (cells() - .5) * 11
-    albedo = np.stack((225 + .65 * tone, 157 + tone + warmth, 84 + .94 * tone + warmth), -1)
-    height = -.06 * latewood - .04 * rays + .075 * pores - seams * .58 - cuts * .92
-    roughness = .45 + .055 * distortion + .10 * pores + .21 * seams + .35 * cuts
-    save('butcher', albedo, height, roughness)
+def steel():
+    u, v = unit_grid(512)
+    brush = noise(u, v, 4, 420)
+    lines = noise(u, v, 16, 229)
+    pits = rng.normal(size=u.shape)
+    wear = noise(u, v, 7) + .45 * noise(u, v, 39) + .21 * noise(u, v, 138)
+    marks = cuts(512, 186)
+    tone = 206 + 9 * brush + 4 * lines + 3 * pits + 3 * wear - 26 * marks
+    save('steel', np.stack((tone - 4, tone - 1, tone + 1), -1),
+         .06 * brush + .019 * lines + .02 * pits - .28 * marks,
+         .33 + .044 * brush + .034 * lines + .048 * wear + .17 * marks)
+
+
+def skillet():
+    u, v = unit_grid(512)
+    r = np.hypot(u - .5, v - .5)
+    patina = noise(u, v, 5) + .55 * noise(u, v, 25) + .27 * noise(u, v, 82)
+    steel = np.sin(998 * r + noise(u, v, 40) * .25)
+    stipple = noise(u, v, 210)
+    flake = np.maximum(stipple - 1.3, 0)
+    grain = rng.normal(size=u.shape)
+    marks = cuts(512, 198)
+    grey = 47 + 3.8 * patina + 2.3 * steel + 3.7 * stipple + 27 * flake + 7 * grain + 18 * marks
+    save('skillet', np.stack((grey, grey + 3, grey + 5), -1),
+         .087 * grain + .11 * stipple + .065 * steel - .41 * marks,
+         .49 + .04 * patina - .07 * flake - .11 * marks)
+
+
+def salmon():
+    u, v = unit_grid(768)
+    # Nested chevrons of fat between the salmon's oblique muscle fibres.
+    bend = .49 * u + .12 * np.sin(2.1 * v + .22) + .055 * noise(u, v, 2, 3)
+    tendon = np.hypot(v - .68 + .13 * u, .12)
+    t = (u * 7.2 - bend + 4.85 * tendon + .06 * noise(u, v, 6)
+         + .008 * noise(u, v, 25))
+    rough = noise(u, v, 34, 27)
+    h = t - np.round(t)
+    width = np.maximum(.043, .067 + .012 * noise(u, v, 5) + .003 * rough)
+    fat = np.exp(-(h / width) ** 2)
+    tail = np.exp(-((h - .056) / .033) ** 2)
+    strands = noise(u, t, 8, 166)
+    secondary = np.maximum(noise(u, t, 36, 310) - 1, 0)
+    flesh = (9 * noise(u, v, 8) + 4 * strands + 3.5 * rough
+             + rng.normal(size=u.shape) * 3 + 18 * secondary)
+    albedo = np.stack((206 + 32 * fat + flesh, 76 + 115 * fat + 32 * tail + flesh,
+                       53 + 101 * fat + 26 * tail + .78 * flesh), -1)
+    save('salmon', albedo, -.22 * fat + .076 * strands + .004 * flesh,
+         .318 - .052 * fat + .0036 * flesh)
 
 
 def planks():
@@ -100,19 +194,6 @@ def planks():
     save('plank', np.stack((light * 1.035, light + 3, light - 3), -1),
          -.24 * late + .10 * streaks + .09 * pores - .66 * scratches,
          .64 + .07 * streaks + .18 * scratches + .06 * pores)
-
-
-def salmon():
-    u, v = unit_grid(512)
-    fibre = np.sqrt((v - .5) ** 2 + .025) + .035 * np.sin(TAU * u * 2)
-    t = u * 6 + 3.4 * fibre + .05 * noise(u, v, 7)
-    fat = np.exp(-(abs(t - t.round()) * 12) ** 2)
-    micro = np.cos(t * TAU * 5)
-    flesh = noise(u, v, 12) * 6 + micro * 4 + rng.normal(size=u.shape) * 4
-    save('salmon', np.stack((243 + 9 * fat + flesh, 102 + 103 * fat + flesh,
-                             72 + 95 * fat + flesh), -1),
-         -.14 * fat + .027 * micro + .007 * flesh,
-         .31 - .04 * fat + .003 * flesh)
 
 
 def canvas():
@@ -155,5 +236,5 @@ def rice():
 
 
 if __name__ == '__main__':
-    for fn in (butcher, planks, salmon, canvas, sand, rice):
+    for fn in (butcher, planks, salmon, canvas, sand, rice, steel, skillet):
         fn()
