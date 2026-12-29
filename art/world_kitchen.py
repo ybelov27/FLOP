@@ -5,6 +5,7 @@ source and glTF. Author in Three coordinates (+Y up, +Z facing the cook).
 A model is one reusable module. Vertex access to nearby surfaces is baked into
 the color layer to retain local contact contrast even on low power devices.
 """
+import sys
 from math import sin, cos, pi, tau, sqrt
 from pathlib import Path
 from random import Random
@@ -15,6 +16,9 @@ from mathutils import Vector, Matrix, Euler
 from mathutils.bvhtree import BVHTree
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'art'))
+from portable_blend import save_project
+
 OUT = ROOT/'public'/'models'
 OUT.mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -645,7 +649,7 @@ def save_library(stem):
                 view.shading.color_type = 'VERTEX'
                 view.shading.show_cavity = True
                 view.overlay.show_floor = False
-    bpy.ops.wm.save_as_mainfile(filepath=str(source),compress=True,relative_remap=False)
+    save_project(source)
 
 
 def export():

@@ -1,4 +1,4 @@
-"""Shared Blender mesh, material and export helpers for both fish."""
+"""Shared Blender mesh, material and export helpers for the fish and bird."""
 
 import sys
 import tempfile
@@ -8,6 +8,7 @@ from pathlib import Path
 import bpy
 import numpy as np
 from mathutils import Vector
+from portable_blend import save_project
 
 ROOT = Path(__file__).resolve().parents[1]
 # The fish use the same map labels. Do not let parallel exports share scratch files.
@@ -226,11 +227,7 @@ def export(filename, tempdir):
     scene.render.resolution_y = 620
     scene.view_settings.view_transform = 'AgX'
     scene.view_settings.look = 'AgX - Medium High Contrast'
-    # Keep the source portable, including the unpack paths on another computer.
-    for image in bpy.data.images:
-        if image.packed_file:
-            image.filepath_raw = f'//{filename}_textures/' + Path(image.filepath).name
-    bpy.ops.wm.save_as_mainfile(filepath=str(ROOT / f'art/{filename}.blend'), relative_remap=False)
+    save_project(ROOT / f'art/{filename}.blend')
     if 'studio' in sys.argv:
         for name, at, scale in [
             ('three', (2.3, 1.92, 0.55), 2.32),

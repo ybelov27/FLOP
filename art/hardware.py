@@ -19,6 +19,7 @@ TMP = ROOT / '.cache/hardware'
 TMP.mkdir(exist_ok=True, parents=True)
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / 'art'))
+from portable_blend import save_project
 from fish_mesh import coords, material, mix, smooth, srgb, texture
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -422,10 +423,7 @@ def studio():
     scene.render.resolution_percentage = 100
     scene.render.filepath='//hardware.png'
     scene.view_settings.look = 'AgX - Medium High Contrast'
-    for image in bpy.data.images:
-        if image.packed_file:
-            image.filepath_raw = '//hardware_textures/'+Path(image.filepath).name
-    bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'art/hardware.blend'), relative_remap=False,compress=True)
+    save_project(ROOT / 'art/hardware.blend')
     if 'studio' in sys.argv:
         scene.render.filepath=str(TMP/'studio.png')
         bpy.ops.render.render(write_still=True)

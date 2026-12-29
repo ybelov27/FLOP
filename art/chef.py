@@ -13,6 +13,9 @@ import bpy
 from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'art'))
+from portable_blend import save_project
+
 TMP = Path(tempfile.gettempdir()) / 'chef3d'
 TMP.mkdir(exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -787,7 +790,7 @@ scene.render.resolution_x = 760
 scene.render.resolution_y = 860
 scene.view_settings.view_transform = 'AgX'
 scene.view_settings.look = 'AgX - Medium High Contrast'
-bpy.ops.wm.save_as_mainfile(filepath=str(ROOT / 'art/chef.blend'))
+save_project(ROOT / 'art/chef.blend')
 if 'studio' in sys.argv:
     scene.render.filepath = str(TMP / 'front.png')
     bpy.ops.render.render(write_still=True)

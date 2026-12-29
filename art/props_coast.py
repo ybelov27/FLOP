@@ -15,6 +15,9 @@ import bmesh
 from mathutils import Vector, noise
 
 root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root / 'art'))
+from portable_blend import save_project
+
 assets = root / 'public' / 'models' / 'props'
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.context.preferences.filepaths.save_version = 0
@@ -271,7 +274,7 @@ scene.render.resolution_percentage = 100
 scene.render.resolution_x, scene.render.resolution_y = 1080, 740
 scene.view_settings.view_transform = 'AgX'
 scene.view_settings.look = 'AgX - Medium High Contrast'
-bpy.ops.wm.save_as_mainfile(filepath=str(root / 'art' / 'props_coast.blend'), relative_remap=True)
+save_project(root / 'art' / 'props_coast.blend')
 if '--' in sys.argv:
     scene.render.filepath = sys.argv[sys.argv.index('--') + 1]
     bpy.ops.render.render(write_still=True)

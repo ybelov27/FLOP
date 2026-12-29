@@ -22,6 +22,9 @@ import bpy
 from mathutils import Euler, Matrix, Vector
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'art'))
+from portable_blend import save_project
+
 TMP = Path(tempfile.gettempdir()) / 'cover3d'
 TMP.mkdir(exist_ok=True)
 args = sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else []
@@ -311,8 +314,14 @@ group('01   |   The block')
 wood = pbr('Oiled hardwood', '5E412B', 0.38, Coat_Weight=0.28, Coat_Roughness=0.21)
 files = ['fine_grained_wood_col_4k.jpg', 'fine_grained_wood_nor_gl_2k.jpg', 'fine_grained_wood_rough_2k.jpg']
 if not all((TMP / x).exists() for x in files):
-    with bpy.data.libraries.load(str(ROOT / 'art/cover.blend'), link=False) as (src, dst):
+    source = ROOT / 'art/cover.blend'
+    with bpy.data.libraries.load(str(source), link=False) as (src, dst):
         dst.images = [x for x in src.images if x in files]
+    # Imported textures are already local. Release the library handle so a
+    # clean checkout can safely regenerate this same cover.blend file.
+    for library in list(bpy.data.libraries):
+        if Path(library.filepath) == source:
+            bpy.data.libraries.remove(library)
 
 
 def woodmap(i):
@@ -1000,7 +1009,7 @@ nt.links.new(glare.outputs['Image'], out.inputs['Image'])
 if SAVE:
     outfile = s.render.filepath
     s.render.filepath = '//../public/cover.webp'
-    bpy.ops.wm.save_as_mainfile(filepath=str(ROOT / 'art/cover.blend'), compress=True, relative_remap=False)
+    save_project(ROOT / 'art/cover.blend')
     s.render.filepath = outfile
 if 'setup' not in args:
     bpy.ops.render.render(write_still=True)
