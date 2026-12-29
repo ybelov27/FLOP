@@ -482,12 +482,26 @@ function frame(now){
 }
 async function boot(){
   onAssetProgress(ratio=>{
-    const value=Math.floor(ratio*100)+'%'
+    const value=Math.floor(ratio*90)+'%'
     $('progress').style.width=value
     $('percent').textContent=value
   })
   await document.fonts.load('32px "Anton"')
   stage=await createStage($('game'),data.quality)
+  // Warm the shadow, bloom, reconstruction and guide programs before the
+  // first click. Yield between draws so the loader can still paint.
+  const yieldFrame=()=>new Promise(resolve=>setTimeout(resolve,0))
+  $('status').textContent='Preparing kitchen'
+  const demo=game()
+  stage.reset(demo)
+  await stage.prepare()
+  stage.update(demo,0,1/60,'intro',0,0,true)
+  $('progress').style.width=$('percent').textContent='96%'
+  await yieldFrame()
+  demo.holding=true;demo.charge=.55
+  stage.update(demo,0,1/60,'play',0,0,true)
+  $('progress').style.width=$('percent').textContent='100%'
+  await yieldFrame()
   buttons();input();home();show('interface')
   requestAnimationFrame(frame)
 }

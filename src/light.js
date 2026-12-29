@@ -90,7 +90,7 @@ export function lens(canvas) {
           vec3 avg=col;
           float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
           vec2 dir=vec2(cos(noise*6.28318),sin(noise*6.28318));
-          // Close-up lenses bid for more samples than the very slight game blur.
+          // Use more samples on close-ups with a shallow depth of field.
           int count=focus<6.?32:12;
           for(int n=1;n<=count;n++){
             dir=mat2(-.73737,.67549,-.67549,-.73737)*dir;
@@ -202,8 +202,15 @@ export function lens(canvas) {
     renderer.setRenderTarget(fsr.encoded);quad.render(renderer)
     fsr.resolve()
   }
+  // Compile against the same output target as the game. Compiling for the
+  // screen would build a second set of programs with different tone mapping.
+  async function prepare(){
+    renderer.setRenderTarget(hdr?buffer:null)
+    try{await renderer.compileAsync(scene,camera)}
+    finally{renderer.setRenderTarget(null)}
+  }
   light(0); resize()
-  return {renderer,scene,camera,light,resize,render}
+  return {renderer,scene,camera,light,resize,render,prepare}
 }
 
 export function water(w,d,sunset=false){
